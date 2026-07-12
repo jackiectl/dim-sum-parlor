@@ -118,16 +118,20 @@ export class AmbienceAudio extends AudioSource {
         // does when you stop listening to it and start reading. Pull away and the
         // room opens up again. Upstream drove the filter to near-zero here, which
         // is what turned the bed into a hum.
-        const freq = this.mapValues(distance, 1200, 10000, 900, 14000);
-        const volume = this.mapValues(distance, 1200, 10000, 0.1, 0.24);
+        //
+        // The loop is a beat now, not a pad: it carries its own low end and asks for
+        // more attention, so it sits lower and the near-monitor cutoff stays above
+        // the mud.
+        const freq = this.mapValues(distance, 1200, 10000, 1400, 15000);
+        const volume = this.mapValues(distance, 1200, 10000, 0.08, 0.2);
 
         this.manager.setAudioFilterFrequency(
             this.poolKey,
-            Math.min(Math.max(freq, 700), 16000)
+            Math.min(Math.max(freq, 1200), 16000)
         );
         this.manager.setAudioVolume(
             this.poolKey,
-            Math.min(Math.max(volume, 0.08), 0.24)
+            Math.min(Math.max(volume, 0.06), 0.2)
         );
     }
 }
