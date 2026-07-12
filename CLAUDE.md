@@ -223,7 +223,9 @@ img.save_render(path)      # 32-bit 存着 overshoot, 这一步才把它压回 J
 | 靚湯 | `soupPotLid` | **Publications** | ✅ 现在空的, 写 "In preparation" (铁律 B ④) |
 | 報紙架 | `rackPaper0-2` | → 2D 站 | ✅ `window.open` |
 | 麻雀檯 | `mahjongTop` | Credits | ✅ 台面上摊开一张 credits (credit Henry + Ramen). 有自己的机位, 俯视看 |
-| 蒸笼塔 | `steamer0-6` | `.sum(dim=-1)` 的梗 | ✅ 几何在, 还没写字 |
+| 蒸笼塔 | `steamer0-6` | `.sum(dim=-1)` 的梗 | ✅ 几何在, 顶上冒蒸汽 |
+| **點心** | `display{0-2}Piece*` | 虾饺 / 烧卖 / 叉烧包 | ✅ 吧台上 3 个**开口**蒸笼. 全参数化 (`har_gow` / `siu_mai` / `bao`), 没下任何模型 |
+| 蒸汽 | — (`Steam.ts`) | 氛围 | ✅ 蒸笼塔 / 汤锅 / 推车上的笼都在冒 |
 | 霓虹 | `neonDimSum` / `neonSumDim` | 招牌 | ✅ **點心** + **.sum(dim=-1)** 亮着, 辉光是烘焙的 |
 
 ### ★ 烘焙 (2026-07-12 完成) —— 场景里**一盏灯都没有**
@@ -260,15 +262,33 @@ draw call 多一些, 值得.
 3. `texture.flipY = false` 必须设 —— glTF 的 UV 原点在上, Blender 在下. 不设整张图**上下颠倒**,
    而且乍看还挺像那么回事, 能骗掉一小时.
 
+### 🔴 后期 (`Renderer.ts`) —— 加了 EffectComposer 就必须还 gamma
+
+**composer 走 LINEAR render target, 而 `renderer.outputEncoding` 只对"直接 render"生效**
+—— 而 composer 恰恰把那次直接 render 替换掉了.
+→ 链尾不加 `GammaCorrectionShader`, 线性 buffer 会被当成 sRGB 送屏, **整个场景暗两档、发闷**.
+这是"给一个本来没有后期的场景加后期"的固定代价, 不是 bug.
+
+**Selective bloom**: **不能整场 bloom** —— 烘焙之后大理石和白瓷**本来就亮**, 整场 bloom 糊成一片.
+做法: 把非霓虹的 mesh 临时涂黑渲一遍 (只剩灯管) → bloom → 再和正常画面相加.
+霓虹 quad `layers.enable(BLOOM_LAYER)`.
+**墙上的辉光是烘焙的 (死的), 镜头里的光晕是实时的 (活的).**
+
+**`ShaderMaterial` 不理会 `material.opacity`** —— alpha 完全由 fragment 决定.
+所以蒸汽 (`Steam.ts`) 加了 `uOpacity` uniform. 传 `opacity:` 给构造函数是**静默无效**的.
+
 ### ⬜ 下一步
 
-1. **霓虹上还没有字** —— 现在是纯色方块, 要 `點心` / `.sum(dim=-1)` / `飲茶` (CanvasTexture 或贴图).
-2. **Bloom**: 霓虹还没有辉光溢出. Ramen 用 selective bloom (mesh 进 layer 1 + `EffectComposer`).
-3. **墙面没质感**: 全是纯色, 没贴图. 木纹/竹纹/瓷纹.
-4. **真几何**: 虾饺/烧卖/叉烧包. 参数化建不出来 → 走 CC0 (Sketchfab / Poly Haven) 再脚本组装.
-5. 蒸汽粒子 (`CoffeeSteam.ts` 是上游现成的).
-6. 麻雀檯的 Credits 内容.
-7. ⚠️ **改了几何/材质/灯光就要重烤** —— 烘焙之后场景对光**完全没反应**了, 新加的东西是死的.
+骨架和美术都到位了. 剩下的:
+
+1. ⚠️ **改了几何/材质/灯光就要重烤** —— 烘焙之后场景对光**完全没反应**, 新加的东西是"没有光"的.
+   `sbatch tools/bake.sbatch` (约 15 分钟).
+2. **墙面没质感**: 全是纯色, 没贴图 (木纹 / 竹纹 / 瓷纹). 这是现在最明显的"塑料感"来源.
+3. **移动端完全没测**. 机位 / FOV / 热点大小全是按桌面调的.
+4. **性能**: 114 mesh 没 join, 且 bloom 每帧渲两遍场景. Ramen 是 join 成 5 个 atlas.
+   真卡了再优化 —— 但注意 **join 会丢 mesh 名字, 而热点全靠名字找** (见上).
+5. **報紙架**指向 `jackiectl.github.io`. 买了 `jackiectl.com` 之后要改.
+6. 水牌只有一页 (bio + skills + experience + timeline 全塞一张). 内容多了要像推车那样分页.
 
 ### 🔴 worktree (2026-07-12) —— 两个 session 抢同一个工作区
 

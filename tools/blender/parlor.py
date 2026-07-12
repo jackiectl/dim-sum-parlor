@@ -67,6 +67,14 @@ LAYOUT = {
     "mahjong": {"pos": (2.15, -1.5, 0.0), "w": 0.95, "h": 0.72},
     # Soup pot — Publications. Empty today, says "In preparation" (iron law B).
     "soup": {"pos": (1.65, -2.25, 1.05), "r": 0.26, "h": 0.28},
+    # Open baskets on the counter, lids off, food showing. Every other steamer in
+    # the room is a closed cylinder — without these there is not one piece of dim
+    # sum in a dim sum parlor.
+    "display": [
+        {"pos": (-0.55, -2.25, 1.07), "kind": "har_gow", "n": 4},
+        {"pos": (0.05, -2.25, 1.07), "kind": "siu_mai", "n": 4},
+        {"pos": (0.65, -2.25, 1.07), "kind": "bao", "n": 3},
+    ],
     "door": {"pos": (0.0, 2.8, 0.0), "w": 1.5, "h": 2.15},
     "lamps": [(-1.95, 0.4, 2.70), (0.6, -0.1, 2.70), (2.15, -1.4, 2.70)],
     "fan": {"pos": (0.0, 1.7, 3.05), "r": 0.62},
@@ -112,6 +120,13 @@ PALETTE = {
     "red": ((0.55, 0.10, 0.09), 0.65, 0.0),       # lacquer red
     "felt": ((0.09, 0.32, 0.20), 0.95, 0.0),      # the mahjong table
     "paper": ((0.90, 0.84, 0.70), 0.95, 0.0),     # the menu board's face
+    # The dim sum itself. Translucency is faked with a low roughness — a har gow
+    # wrapper is wet and thin, and reads as skin rather than plaster because it
+    # catches a highlight.
+    "wrapper": ((0.94, 0.91, 0.86), 0.28, 0.0),   # har gow / bao skin
+    "shrimp": ((0.96, 0.58, 0.48), 0.35, 0.0),    # the filling showing through
+    "pork": ((0.88, 0.74, 0.44), 0.55, 0.0),      # siu mai
+    "roe": ((0.97, 0.55, 0.14), 0.30, 0.0),       # the crab roe on top
     # Neon. Emission is set per-sign at build time, not here.
     "neonPink": ((1.00, 0.28, 0.55), 0.50, 0.0),
     "neonJade": ((0.30, 1.00, 0.78), 0.50, 0.0),
@@ -377,6 +392,78 @@ def build_teapot(root, base):
     return pot
 
 
+def har_gow(name, c, root, r=0.043):
+    """Prawn dumpling. A squat translucent purse with pleats down one side, and
+    enough pink showing through the wrapper to tell you what is in it."""
+    body = sphere(f"{name}Body", (c[0], c[1], c[2] + r * 0.62), r, "wrapper", parent=root)
+    body.scale = (1.0, 0.78, 0.62)
+    # The filling, just under the skin. Slightly smaller and offset down.
+    fill = sphere(f"{name}Fill", (c[0], c[1], c[2] + r * 0.52), r * 0.72, "shrimp", parent=root)
+    fill.scale = (0.95, 0.72, 0.5)
+    # The pleats — the thing that makes a har gow a har gow and not a ball.
+    for i in range(5):
+        a = math.radians(-52 + i * 26)
+        cylinder(f"{name}Pleat{i}",
+                 (c[0] + math.sin(a) * r * 0.52,
+                  c[1] + math.cos(a) * r * 0.34,
+                  c[2] + r * 0.80),
+                 r * 0.16, r * 0.78, "wrapper", verts=6,
+                 rot=(math.radians(72), 0, a), parent=root)
+
+
+def siu_mai(name, c, root, r=0.038):
+    """Pork dumpling. A siu mai is read by its silhouette: a straight yellow cup,
+    the meat domed just over the rim, one orange bead dead centre. The first pass
+    made the filling a full sphere at 0.92r, which swallowed the cup whole and left
+    a plain ball in a basket — and buried the roe inside it."""
+    cylinder(f"{name}Cup", (c[0], c[1], c[2] + r * 0.62), r, r * 1.24,
+             "pork", verts=14, parent=root)
+    fill = sphere(f"{name}Fill", (c[0], c[1], c[2] + r * 1.16), r * 0.88, "pork", parent=root)
+    fill.scale = (1.0, 1.0, 0.52)  # a dome over the rim, not a ball on top of it
+    # One bead of crab roe. The most saturated thing in the building.
+    sphere(f"{name}Roe", (c[0], c[1], c[2] + r * 1.42), r * 0.28, "roe", parent=root)
+
+
+def bao(name, c, root, r=0.048):
+    """Char siu bun. A soft dome with the split across the top."""
+    body = sphere(f"{name}Body", (c[0], c[1], c[2] + r * 0.72), r, "wrapper", parent=root)
+    body.scale = (1.0, 1.0, 0.86)
+    for i in range(2):
+        box(f"{name}Split{i}",
+            (c[0], c[1], c[2] + r * 1.42),
+            (r * 0.9, r * 0.08, r * 0.10), "shrimp",
+            rot=(0, 0, math.radians(60 + i * 60)), parent=root)
+
+
+DIM_SUM = {"har_gow": har_gow, "siu_mai": siu_mai, "bao": bao}
+
+
+def build_display(root):
+    """The open baskets on the counter — the only place you actually see food.
+
+    Every other steamer in the building is a closed cylinder, which is fine for a
+    stack but leaves a dim sum parlor with no dim sum in it. These have their lids
+    off. The pieces are arranged on a ring so a basket of four does not read as a
+    grid, and the whole thing is parametric: change `n` and they re-space.
+    """
+    for di, d in enumerate(LAYOUT["display"]):
+        x, y, z = d["pos"]
+        r = 0.10
+
+        # An open basket: a wall of bamboo with a floor, and no lid.
+        cylinder(f"display{di}Wall", (x, y, z + 0.024), r, 0.048, "bamboo", parent=root)
+        cylinder(f"display{di}Bore", (x, y, z + 0.030), r * 0.90, 0.040, "wood", parent=root)
+        cylinder(f"display{di}Floor", (x, y, z + 0.012), r * 0.90, 0.012, "bamboo", parent=root)
+
+        make = DIM_SUM[d["kind"]]
+        n = d["n"]
+        for i in range(n):
+            a = math.radians(90 + i * (360 / n))
+            make(f"display{di}Piece{i}",
+                 (x + math.cos(a) * r * 0.40, y + math.sin(a) * r * 0.40, z + 0.018),
+                 root)
+
+
 def build_shelves(root):
     """Crockery shelves behind the counter. Scenery only — they exist so the back
     wall reads as a working kitchen rather than a blank flat."""
@@ -471,6 +558,7 @@ def build_scene():
     root = empty("parlor")
     build_shell(root)
     build_counter(root)
+    build_display(root)
     build_shelves(root)
     build_menu(root)
     build_cart(root)
@@ -509,6 +597,9 @@ VIEWS = {
     # shot that has to sell the place, so it is the one to judge first.
     "wide": {"loc": (0.0, 2.40, 1.70), "look": (0.0, -2.0, 1.45), "lens": 20},
     "counter": {"loc": (0.0, 0.1, 1.60), "look": (0.0, -2.3, 1.75), "lens": 28},
+    # Close on the open baskets — the only shot that shows whether the food reads
+    # as food. Judge the har gow pleats here, not from across the room.
+    "food": {"loc": (0.05, -1.55, 1.30), "look": (0.05, -2.25, 1.11), "lens": 50},
     "cart": {"loc": (-0.85, 1.45, 1.35), "look": (-2.0, 0.55, 0.90), "lens": 32},
     "table": {"loc": (0.6, 1.6, 1.25), "look": (0.6, 0.0, 0.85), "lens": 30},
     # The menu now hangs on the left wall, so it needs its own shot.
