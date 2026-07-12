@@ -29,6 +29,7 @@ import profile from '../../data/profile.json';
 const LID_LABEL = { w: 330, h: 200 };
 const MENU_PANEL = { w: 2100, h: 1180 };
 const SOUP_LABEL = { w: 620, h: 300 };
+const CREDITS = { w: 900, h: 900 };
 
 const INK = '#2b1d16';
 const PAPER = '#f4e4c8';
@@ -61,6 +62,7 @@ export default class Content {
         this.setCart();
         this.setMenu();
         this.setSoup();
+        this.setCredits();
         this.setTeapot();
     }
 
@@ -352,6 +354,72 @@ export default class Content {
         });
 
         this.apply(label, canvas);
+    }
+
+    // ----------------------------------------------------------------------
+    // The mahjong table — credits
+    // ----------------------------------------------------------------------
+
+    /**
+     * Credits, face up on the mahjong table.
+     *
+     * The MIT licence upstream ships under asks that its copyright notice travel
+     * with the work. LICENSE.md carries it, which satisfies the letter — but a
+     * file nobody opens is a poor way to thank someone whose engine this whole
+     * room is standing on. So it is said out loud, in the building, where a
+     * visitor will actually find it.
+     */
+    setCredits() {
+        const table = this.parlor.get('mahjongTop');
+        if (!table) return;
+
+        const pos = new THREE.Vector3();
+        table.getWorldPosition(pos);
+
+        const panel = this.makePanel(CREDITS.w, CREDITS.h);
+        panel.position.set(pos.x, pos.y + 40, pos.z);
+        // Lie flat, facing the ceiling. The second turn is in-plane: without it the
+        // texture's "up" points away from the door and the credits read upside down
+        // to the only person who will ever stand here.
+        panel.rotation.x = -Math.PI / 2;
+        panel.rotation.z = Math.PI;
+        this.scene.add(panel);
+
+        // canvas() doubles for pixel density, so pass half the panel's size — the
+        // layout below is in the canvas's own pixels.
+        const canvas = this.canvas(CREDITS.w / 2, CREDITS.h / 2);
+        const ctx = canvas.getContext('2d')!;
+        this.paper(ctx, canvas.width, canvas.height);
+
+        const pad = 56;
+        this.text(ctx, 'Credits · 鳴謝', {
+            x: pad, y: 84, size: 44, colour: INK, weight: '700',
+        });
+
+        const lines: [string, string][] = [
+            ['Engine', 'henryjeff/portfolio-website — MIT. The camera rig, the loader and the render loop are his.'],
+            ['Layout', 'Modelled after enderh3art/Ramen-Shop. Studied, never copied — its code is unlicensed.'],
+            ['Built with', 'three.js · TypeScript · webpack · Blender (Cycles)'],
+            ['The parlor', 'Scene, interactions and content by Tianlang (Jackie) Chen.'],
+            ['Everything you read here', 'comes out of one profile.json. Adding a project does not touch the code.'],
+        ];
+
+        let y = 160;
+        for (const [key, value] of lines) {
+            this.text(ctx, key, { x: pad, y, size: 20, colour: RED, weight: '600' });
+            this.text(ctx, value, {
+                x: pad, y: y + 28, size: 18, colour: INK,
+                maxWidth: canvas.width - pad * 2, lineHeight: 24, maxLines: 2,
+            });
+            y += 76;
+        }
+
+        this.text(ctx, 'x.sum(dim=-1) → Tianlang Chen', {
+            x: canvas.width / 2, y: canvas.height - 46, size: 22,
+            colour: MUTED, align: 'center',
+        });
+
+        this.apply(panel, canvas);
     }
 
     // ----------------------------------------------------------------------

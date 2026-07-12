@@ -33,11 +33,20 @@ import Resources from '../Utils/Resources';
  * sign cannot be. So the tubes get flat colour in the browser instead, and the
  * glow around them stays baked. Bounce from the bake, hue from here.
  */
-const NEON: { [name: string]: number } = {
-    neonDimSum: 0xff479a,
-    neonSumDim: 0x4dffc7,
-    neonYumCha: 0x4dffc7,
+const NEON: {
+    [name: string]: { text: string; colour: string; fill: number };
+} = {
+    // The shop sign, and the first thing through the door.
+    neonDimSum: { text: '點心', colour: '#ff5ba6', fill: 0.62 },
+    // The punchline, under the sign. A stack of steamers reduced along its last
+    // dimension is one Tianlang Chen — and the joke survives any number of them,
+    // which is exactly why it beats "eight baskets" (iron law B).
+    neonSumDim: { text: '.sum(dim=-1)', colour: '#5effcd', fill: 0.80 },
+    neonYumCha: { text: '飲茶', colour: '#5effcd', fill: 0.60 },
 };
+
+/** Unlit backing plate. A neon tube is glass on a dark board, not a glowing slab. */
+const NEON_BOARD = 0x140f14;
 
 export default class Parlor {
     application: Application;
@@ -76,15 +85,127 @@ export default class Parlor {
         this.model.traverse((child) => {
             if (child instanceof THREE.Mesh) {
                 this.meshes[child.name] = child;
-                const neon = NEON[child.name];
-                child.material = neon
-                    ? new THREE.MeshBasicMaterial({ color: neon })
+                child.material = NEON[child.name]
+                    ? new THREE.MeshBasicMaterial({ color: NEON_BOARD })
                     : this.material;
             }
         });
 
         this.fan = this.model.getObjectByName('ceilingFan');
         this.scene.add(this.model);
+        this.setNeon();
+    }
+
+    /**
+     * Bend the neon into words.
+     *
+     * The signs were flat rectangles of colour — the shop's name rendered as a
+     * blank pink slab. The lettering cannot go on the sign mesh itself, because
+     * the bake re-laid every UV in the building into one shared atlas, so a box
+     * face no longer has a clean [0,1] to print on. So each sign gets a quad
+     * standing a few millimetres proud of it, carrying the text on a transparent
+     * canvas — and the mesh behind it goes dark, which is what a real tube sits
+     * on anyway.
+     *
+     * The glow spilling across the ceiling is still baked, and still comes from
+     * the tube's original emission. Bounce from the bake, letters from here.
+     */
+    setNeon() {
+        for (const [name, sign] of Object.entries(NEON)) {
+            const mesh = this.meshes[name];
+            if (!mesh) continue;
+
+            mesh.geometry.computeBoundingBox();
+            const box = mesh.geometry.boundingBox!;
+
+            // WORLD scale, not the mesh's own. glTF does not bake an object's
+            // scale into its vertices — it ships it as the node's TRS — so the
+            // geometry here is a unit cube and every real dimension lives in the
+            // transform chain: the sign's own 1.4 x 0.4, times the 1000 on the
+            // parlor root that puts the scene in millimetres. Reading mesh.scale
+            // alone sized the sign at 1.4mm and its canvas at 2x0 pixels, which is
+            // why the lettering was not faint or misplaced — there was nowhere to
+            // draw it at all.
+            const worldScale = new THREE.Vector3();
+            mesh.getWorldScale(worldScale);
+
+            const size = new THREE.Vector3();
+            box.getSize(size).multiply(worldScale);
+
+            // A sign is a thin slab: its shortest axis is the way it faces.
+            const w = Math.max(size.x, size.z);
+            const h = size.y;
+
+            const pos = new THREE.Vector3();
+            mesh.getWorldPosition(pos);
+
+            const quad = new THREE.Mesh(
+                new THREE.PlaneGeometry(w * 0.97, h * 0.97),
+                new THREE.MeshBasicMaterial({
+                    map: this.neonTexture(sign.text, sign.colour, w, h, sign.fill),
+                    transparent: true,
+                    depthWrite: false,
+                })
+            );
+
+            // Stand it off the wall, toward the middle of the room. Deriving the
+            // direction from the room centre means a sign can be re-hung on any
+            // wall in LAYOUT without touching this.
+            const inward = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
+            quad.position.copy(pos).addScaledVector(inward, 25);
+            quad.lookAt(pos.clone().addScaledVector(inward, 1000));
+
+            this.scene.add(quad);
+        }
+    }
+
+    /** Glowing letters on a transparent field. */
+    neonTexture(
+        text: string,
+        colour: string,
+        w: number,
+        h: number,
+        fill: number
+    ): THREE.CanvasTexture {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * 1.2);
+        canvas.height = Math.round(h * 1.2);
+
+        const ctx = canvas.getContext('2d')!;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const face =
+            '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Droid Sans Fallback", system-ui, sans-serif';
+
+        // Size from the height, then shrink until it actually FITS the width.
+        // Without the second half, `.sum(dim=-1)` — twelve characters sized as if
+        // it were two — overran the canvas, and the 44px glow around the overrun
+        // filled the whole sign with light. The punchline rendered as a white bar.
+        let px = canvas.height * fill;
+        ctx.font = `600 ${px}px ${face}`;
+        const maxWidth = canvas.width * 0.88;
+        while (ctx.measureText(text).width > maxWidth && px > 8) {
+            px *= 0.94;
+            ctx.font = `600 ${px}px ${face}`;
+        }
+
+        // Painted repeatedly through a blur: the halo builds up around the stroke
+        // the way light does in a real tube, and the core lands hot and white.
+        ctx.shadowColor = colour;
+        ctx.fillStyle = colour;
+        for (const blur of [44, 26, 14]) {
+            ctx.shadowBlur = blur;
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+        }
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#fff4fb';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.encoding = THREE.sRGBEncoding;
+        texture.anisotropy = 4;
+        return texture;
     }
 
     /** Find a mesh by the name it carries in the glb. */

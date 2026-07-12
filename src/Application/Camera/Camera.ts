@@ -28,6 +28,7 @@ export enum CameraKey {
     COUNTER = 'counter',
     CART = 'cart',
     MENU = 'menu',
+    MAHJONG = 'mahjong',
     ORBIT_CONTROLS_START = 'orbitControlsStart',
 }
 export default class Camera extends EventEmitter {
@@ -72,6 +73,7 @@ export default class Camera extends EventEmitter {
             counter: new ParallaxKeyframe(CameraKey.COUNTER, 0.5),
             cart: new ParallaxKeyframe(CameraKey.CART, 0.25),
             menu: new ParallaxKeyframe(CameraKey.MENU, 0.25),
+            mahjong: new ParallaxKeyframe(CameraKey.MAHJONG, 0.3),
             orbitControlsStart: new StaticKeyframe(CameraKey.ORBIT_CONTROLS_START),
         };
 

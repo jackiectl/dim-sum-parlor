@@ -126,13 +126,14 @@ export default class World {
             });
         }
 
-        // The mahjong table — credits.
+        // The mahjong table — credits. It has its own angle: you lean over it and
+        // read it from above, the way you read a hand of tiles.
         const mahjong = p.get('mahjongTop');
         if (mahjong) {
             i.register({
                 objects: [mahjong],
                 label: 'Credits · 麻雀檯',
-                onClick: () => this.camera.transition(CameraKey.COUNTER, 1200),
+                onClick: () => this.camera.transition(CameraKey.MAHJONG, 1200),
             });
         }
     }

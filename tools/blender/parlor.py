@@ -638,8 +638,22 @@ def bake(size=2048, samples=128):
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # The bake target has to be the active image node in every material.
-    img = bpy.data.images.new("parlorBaked", size, size)
+    # AgX has to be on for the SAVE, below — the bake itself ignores it.
+    scene.view_settings.view_transform = "AgX"
+
+    # float_buffer is the whole ballgame, and its absence is subtle.
+    #
+    # Cycles bakes RAW LINEAR radiance and writes it straight into this buffer. It
+    # does not pass through the view transform — so AgX's highlight rolloff, which
+    # is exactly what keeps a bright specular from going white, does nothing here.
+    # An 8-bit buffer clips every value over 1.0 on the way IN, and by the time
+    # save_render() applies the tone map there is nothing left to roll off: the
+    # marble tabletops and the steel cart top came out as dead white rectangles,
+    # because they sit directly under a lamp and their highlight ran past 1.0.
+    #
+    # 32 bits per channel holds the overshoot, and save_render() then tone-maps it
+    # down into the JPEG with the highlights intact.
+    img = bpy.data.images.new("parlorBaked", size, size, float_buffer=True)
     targets = []
     for mat in bpy.data.materials:
         if not mat.use_nodes:

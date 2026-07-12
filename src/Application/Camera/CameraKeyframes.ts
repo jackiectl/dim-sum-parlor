@@ -62,6 +62,12 @@ export const keys: { [key in CameraKey]: CameraKeyframe } = {
         position: new THREE.Vector3(-1150, 1600, 500),
         focalPoint: new THREE.Vector3(-3260, 1900, 500),
     },
+    // Leaning over the mahjong table. Credits are read from above, the way you
+    // read a hand of tiles.
+    mahjong: {
+        position: new THREE.Vector3(2000, 1560, 380),
+        focalPoint: new THREE.Vector3(2150, 760, 1500),
+    },
     orbitControlsStart: {
         position: new THREE.Vector3(0, 2500, -5000),
         focalPoint: new THREE.Vector3(0, 1000, 0),
