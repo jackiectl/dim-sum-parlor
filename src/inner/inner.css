@@ -350,6 +350,27 @@ article .org {
     color: var(--ink-soft);
 }
 
+.courses {
+    margin: 10px 0 24px 28px;
+}
+
+.courses li {
+    margin-bottom: 5px;
+}
+
+p.pending {
+    padding-left: 16px;
+    border-left: 5px dashed var(--amber);
+    color: var(--amber);
+    font-weight: bold;
+}
+
+audio {
+    width: 100%;
+    max-width: 520px;
+    margin-top: 8px;
+}
+
 .links {
     list-style: none;
 }
