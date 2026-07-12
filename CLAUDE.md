@@ -173,16 +173,62 @@ glTF 导出把 Blender 的 Z-up 转成 Y-up: **Blender `(x, y, z)` → three `(x
 | 蒸笼塔 | `steamer0-6` | `.sum(dim=-1)` 的梗 | ✅ 几何在, 还没写字 |
 | 霓虹 | `neonDimSum` / `neonSumDim` | 招牌 | ⚠️ 只是发光方块, **没有 bloom, 不像霓虹** |
 
-### ⬜ 下一步 —— 全是美术, 骨架不用再动
+### ★ 烘焙 (2026-07-12 完成) —— 场景里**一盏灯都没有**
 
-1. **配色/材质**: 现在是灰模色板 (`parlor.py` 的 `PALETTE`), 一片苍白, 像宜家展厅不像茶楼.
-   要暖木色 + 蒸汽 + 红金.
-2. **烘焙**: 现在是 three 里三盏 PointLight 实时打光, 又平又假. 走 Blender Cycles 烘焙 →
-   一张 lightmap + `MeshBasicMaterial` (Henry/Ramen 都是这么干的, `BakedModel.ts` 现成).
-3. **Bloom**: 霓虹要辉光. Ramen 用的是 selective bloom (mesh 进 layer 1 + `EffectComposer`).
+three 侧是 **`MeshBasicMaterial` + 一张 lightmap** (`baked_parlor.jpg`, 0.55 MB), 零 light 对象.
+吧台的阴影 / 灯下的暖光 / 霓虹打在天花板上的粉color 全是**烤进贴图的像素**.
+`Parlor.ts` 里已经没有 `setLights()` 和 envMap 了.
+
+```bash
+sbatch tools/bake.sbatch          # 2048px / 128 spp, A40 上 12 分钟
+sbatch tools/bake.sbatch 4096 256 # 更狠的
+```
+
+🔴 **这一步是真的要 GPU 的, 和"截图要不要 GPU"是两个问题, 别搞混**:
+- **截图**: 要 **X server** (Firefox 走 GLX). GPU 节点也没 X → `salloc` GPU **没用**. 解法是 SwiftShader/Xvfb (见 §3).
+- **烘焙**: Cycles 走 **OptiX/CUDA**, **完全不需要 display**, headless 计算节点直接跑.
+  - 登录节点 CPU: 1024px / 16 spp → **40 分钟** (还占满 CPU, 不礼貌)
+  - A40 (OptiX): 2048px / 128 spp → **12 分 34 秒** (~32 倍的活, 1/3 的时间)
+- account 用 `engin1`, partition `spgpu` (a40). `nmasoud_owned1` 的 `arph` 分区**没有 GPU**.
+
+🔴 **不 join mesh.** Ramen 烤成 `ramenShopJoined` (1 mesh / 1 atlas / 1 draw call), 但我们
+**按名字找 mesh** (`cartBasketLid0` / `teapotLid` / `soupPotLid`), **join 会把名字全抹掉, 热点静默失效**.
+→ 114 个 object 全保留, 只是**共享一套 UV** (multi-object unwrap 一次 pack).
+draw call 多一些, 值得.
+
+### 🔴 烘焙踩的两个坑 (都是静默的, 不报错)
+
+1. **hover 高亮死了**. 它改的是 `emissive`, 而 **`MeshBasicMaterial` 根本没有 emissive 通道** ——
+   代码照跑, 就是什么都不发生. 现在改 `color` (它会乘到 map 上). 见 `Interactables.paint()`.
+2. **霓虹烤糊了**. 亮到能打出那圈辉光的灯管, 会**冲破 8-bit JPEG 的上限**, 在图集里 clip 成
+   **纯白方块** —— 店名被渲染成霓虹唯一不可能的颜色. 
+   → **霓虹 mesh 不读烘焙贴图**, 在 three 里用纯色 `MeshBasicMaterial` (`Parlor.ts` 的 `NEON` 表).
+     **辉光来自烘焙, 颜色来自材质.**
+3. `texture.flipY = false` 必须设 —— glTF 的 UV 原点在上, Blender 在下. 不设整张图**上下颠倒**,
+   而且乍看还挺像那么回事, 能骗掉一小时.
+
+### ⬜ 下一步
+
+1. **霓虹上还没有字** —— 现在是纯色方块, 要 `點心` / `.sum(dim=-1)` / `飲茶` (CanvasTexture 或贴图).
+2. **Bloom**: 霓虹还没有辉光溢出. Ramen 用 selective bloom (mesh 进 layer 1 + `EffectComposer`).
+3. **墙面没质感**: 全是纯色, 没贴图. 木纹/竹纹/瓷纹.
 4. **真几何**: 虾饺/烧卖/叉烧包. 参数化建不出来 → 走 CC0 (Sketchfab / Poly Haven) 再脚本组装.
-5. 蒸汽粒子 (`CoffeeSteam.ts` 是现成的, 上游写好的).
+5. 蒸汽粒子 (`CoffeeSteam.ts` 是上游现成的).
 6. 麻雀檯的 Credits 内容.
+7. ⚠️ **改了几何/材质/灯光就要重烤** —— 烘焙之后场景对光**完全没反应**了, 新加的东西是死的.
+
+### 🔴 worktree (2026-07-12) —— 两个 session 抢同一个工作区
+
+`site-3d/` 和 `site-3d-dimsum/` 是**同一个仓库的两个 worktree**, 共用一个 `.git`:
+
+| 目录 | 分支 |
+|---|---|
+| `site-3d/` | `monitor` |
+| `site-3d-dimsum/` | `dim-sum` ← 阶段二在这里做 |
+
+起因: 另一个 session 在 `site-3d/` 里 `git checkout monitor`, 把这边的工作区抽走了
+(`parlor.py` 当场消失). worktree 之后互不干扰. `node_modules` 软链到同一个 scratch 目录.
+dev server: `site-3d` 用 8099, `site-3d-dimsum` 用 **8098**.
 
 ### 与 monitor 分支的关系
 
