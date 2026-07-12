@@ -31,6 +31,13 @@ export enum CameraKey {
     MAHJONG = 'mahjong',
     ORBIT_CONTROLS_START = 'orbitControlsStart',
 }
+
+/** The screen every keyframe in this room was framed on. */
+const DESIGN_ASPECT = 16 / 9;
+const DESIGN_FOV = 48;
+/** Past this the lens stops being wide and starts being a fisheye. */
+const MAX_FOV = 78;
+
 export default class Camera extends EventEmitter {
     application: Application;
     sizes: Sizes;
@@ -126,14 +133,47 @@ export default class Camera extends EventEmitter {
         // narrow lens in a small room shows you a wall. This roughly matches the
         // 20 mm preview lens the Blender layout was judged with.
         this.instance = new THREE.PerspectiveCamera(
-            48,
+            DESIGN_FOV,
             this.sizes.width / this.sizes.height,
             10,
             900000
         );
+        this.applyFov();
         this.currentKeyframe = CameraKey.LOADING;
 
         this.scene.add(this.instance);
+    }
+
+    /**
+     * Hold the framing sideways.
+     *
+     * three's `fov` is the VERTICAL field of view, so a fixed 48° means the
+     * HORIZONTAL view collapses as the window narrows — on a portrait phone
+     * (aspect ~0.46) it comes to about 23°, which is a sliver of the counter with
+     * the neon cropped off the sides. Every keyframe in this room was framed on a
+     * wide screen, and none of them survive the rotation.
+     *
+     * So the vertical FOV is widened to keep the HORIZONTAL one at whatever it was
+     * on a 16:9 screen. Uncapped that asks for 120° on a phone, which is a fisheye
+     * — hence the ceiling. A phone cannot see a 6.6 m room from just inside its
+     * door, and no projection maths fixes that; the cap just decides how gracefully
+     * it fails, and leaves the rest to orbit.
+     */
+    applyFov() {
+        const aspect = this.sizes.width / this.sizes.height;
+        this.instance.aspect = aspect;
+
+        if (aspect >= DESIGN_ASPECT) {
+            this.instance.fov = DESIGN_FOV;
+        } else {
+            const half = THREE.MathUtils.degToRad(DESIGN_FOV) / 2;
+            const wide = 2 * Math.atan((Math.tan(half) * DESIGN_ASPECT) / aspect);
+            this.instance.fov = Math.min(
+                MAX_FOV,
+                THREE.MathUtils.radToDeg(wide)
+            );
+        }
+        this.instance.updateProjectionMatrix();
     }
 
     setFreeCamListeners() {
@@ -175,8 +215,7 @@ export default class Camera extends EventEmitter {
     }
 
     resize() {
-        this.instance.aspect = this.sizes.width / this.sizes.height;
-        this.instance.updateProjectionMatrix();
+        this.applyFov();
     }
 
     createControls() {

@@ -37,6 +37,7 @@ function arg(name, fallback) {
 
 const URL = arg('url', 'http://141.211.192.50:8099');
 const ZONES = arg('zones', 'hall,cart,menu,counter,table').split(',');
+const STRESS = parseInt(arg('stress', '0'), 10);
 const SIZE = { width: 1280, height: 720 };
 
 (async () => {
@@ -85,6 +86,7 @@ const SIZE = { width: 1280, height: 720 };
             ),
             cartPages: w.content.pages.length,
             cartCards: w.content.pages.flat().map((c) => c.title),
+            menuBoards: w.content.menuPages.length,
             renderer: window.Application.renderer.instance.getContext()
                 .getParameter(0x1f01), // GL_RENDERER
         };
@@ -93,9 +95,43 @@ const SIZE = { width: 1280, height: 720 };
     console.log('[shoot] hotspots    :', report.hotspots.join(' | '));
     console.log('[shoot] cart pages  :', report.cartPages);
     console.log('[shoot] cart cards  :', report.cartCards.join(' | '));
+    console.log('[shoot] menu boards :', report.menuBoards);
     console.log('[shoot] gl renderer :', report.renderer);
 
     fs.mkdirSync(OUT, { recursive: true });
+
+    // --stress N pads the profile with N invented skill groups and N invented jobs.
+    //
+    // Iron law B says the UI must never assume how much content there is, and the
+    // real profile.json currently fits on one board — so the overflow path, which
+    // is the entire point of the rewrite, would otherwise never run. This forces
+    // it. If the board does not grow a second page under stress, the flow is
+    // broken and the only reason nobody noticed is that Jackie has not published
+    // enough yet.
+    if (STRESS) {
+        const boards = await page.evaluate((n) => {
+            const c = window.Application.world.content;
+            const real = c.menuBlocks.bind(c);
+            c.menuBlocks = () => {
+                const { left, right } = real();
+                for (let i = 0; i < n; i++) {
+                    left.push({
+                        head: `Invented Skill Group ${i + 1}`,
+                        body: 'Alpha · Beta · Gamma · Delta · Epsilon · Zeta · Eta',
+                    });
+                    right.push({
+                        title: `Invented Role ${i + 1} — An Organisation With A Long Name`,
+                        note: `20${10 + i} — 20${11 + i}`,
+                    });
+                }
+                return { left, right };
+            };
+            c.menuPage = 0;
+            c.paintMenu();
+            return c.menuPages.length;
+        }, STRESS);
+        console.log(`[shoot] stress +${STRESS} entries -> ${boards} menu boards`);
+    }
 
     for (const zone of ZONES) {
         await page.evaluate((z) => {
@@ -109,6 +145,23 @@ const SIZE = { width: 1280, height: 720 };
         const file = path.join(OUT, `gl-${zone}.png`);
         await page.screenshot({ path: file });
         console.log(`[shoot] ${zone} -> ${file}`);
+
+        // The board pages, and the only way to see that the flow is right is to
+        // turn it. Shoot every board, not just the first.
+        if (zone === 'menu') {
+            const boards = await page.evaluate(
+                () => window.Application.world.content.menuPages.length
+            );
+            for (let n = 2; n <= boards; n++) {
+                await page.evaluate(() =>
+                    window.Application.world.content.nextMenu()
+                );
+                await new Promise((r) => setTimeout(r, 1200));
+                const f = path.join(OUT, `gl-menu-${n}.png`);
+                await page.screenshot({ path: f });
+                console.log(`[shoot] menu board ${n} -> ${f}`);
+            }
+        }
     }
 
     await browser.close();

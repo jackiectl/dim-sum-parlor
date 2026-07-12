@@ -36,7 +36,22 @@ const PAPER = '#f4e4c8';
 const RED = '#c1443a';
 const MUTED = '#8c7a6b';
 
+/** One list, so measuring a block and drawing it can never disagree about width. */
+const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+
+/** Where a column starts: under the bio on board one, under a running head after. */
+const MENU_TOP = 300;
+const MENU_TOP_CONT = 120;
+
 type Card = { title: string; body: string; muted?: boolean };
+
+/** Anything the menu board can say. Every field is optional; most blocks use one. */
+type MenuBlock = {
+    head?: string;   // a red section heading
+    title?: string;  // a bold ink line
+    body?: string;   // an ink paragraph
+    note?: string;   // a small muted line
+};
 
 export default class Content {
     application: Application;
@@ -47,6 +62,10 @@ export default class Content {
     cartPage: number;
     pages: Card[][];
     rolling: boolean;
+
+    menuPanel: THREE.Mesh | undefined;
+    menuPage: number;
+    menuPages: MenuBlock[][][];
 
     teapotLid: THREE.Object3D | undefined;
     lidHome: number;
@@ -244,6 +263,22 @@ export default class Content {
     // The menu board — about, skills, experience
     // ----------------------------------------------------------------------
 
+    /**
+     * The board hangs on the -X wall, so its face looks toward +X.
+     *
+     * The first version of this laid the sections out at hardcoded y offsets and
+     * let the loops run — which quietly broke iron law B in two different ways.
+     * The timeline was cut with `.slice(0, 5)`, so entries six and up simply did
+     * not exist and nothing on screen admitted it; and the skills and experience
+     * loops advanced y with no bound, so a long enough profile.json just walked
+     * the text off the bottom edge of the canvas. Both failures are invisible:
+     * the board looks fine, it is only WRONG.
+     *
+     * So the board now measures. Sections become blocks, blocks flow into columns,
+     * columns overflow onto more boards — and a real 水牌 IS several boards hung in
+     * a row, so paging is what the object does anyway. Nothing is capped and
+     * nothing is dropped; add twenty jobs to the JSON and you get more boards.
+     */
     setMenu() {
         const face = this.parlor.get('menuFace');
         if (!face) return;
@@ -251,11 +286,156 @@ export default class Content {
         const pos = new THREE.Vector3();
         face.getWorldPosition(pos);
 
-        const panel = this.makePanel(MENU_PANEL.w, MENU_PANEL.h);
-        // The board hangs on the -X wall, so its face looks toward +X.
-        panel.position.set(pos.x + 30, pos.y, pos.z);
-        panel.rotation.y = Math.PI / 2;
-        this.scene.add(panel);
+        this.menuPanel = this.makePanel(MENU_PANEL.w, MENU_PANEL.h);
+        this.menuPanel.position.set(pos.x + 30, pos.y, pos.z);
+        this.menuPanel.rotation.y = Math.PI / 2;
+        this.scene.add(this.menuPanel);
+
+        this.menuPage = 0;
+        this.paintMenu();
+    }
+
+    /**
+     * Everything the board has to say, in order, as measurable pieces.
+     *
+     * A block is deliberately dumb — a red heading, a bold line, a paragraph, a
+     * muted note, any subset. That is the entire vocabulary of this board, and
+     * keeping it that small is what lets the layout measure a block without
+     * knowing whether it came from `skills` or `experience`.
+     */
+    menuBlocks(): { left: MenuBlock[]; right: MenuBlock[] } {
+        const left: MenuBlock[] = [];
+        for (const group of profile.skills as any[]) {
+            left.push({ head: group.group, body: group.items.join(' · ') });
+        }
+
+        const right: MenuBlock[] = [{ head: 'Experience' }];
+        for (const job of profile.experience as any[]) {
+            right.push({ title: `${job.role} — ${job.org}`, note: job.when });
+        }
+        right.push({ note: profile.labels.experience_more });
+
+        right.push({ head: 'Timeline' });
+        for (const t of profile.timeline as any[]) {
+            right.push({ body: `${t.when}  ${t.what}` });
+        }
+        right.push({ note: profile.labels.timeline_more });
+
+        return { left, right };
+    }
+
+    /** How tall this block will be once drawn into a column `w` wide. */
+    blockHeight(ctx: CanvasRenderingContext2D, b: MenuBlock, w: number): number {
+        let h = 0;
+        if (b.head) h += 30;
+        if (b.title) h += this.lineCount(ctx, b.title, w, 17, '600') * 22 + 4;
+        if (b.body) h += this.lineCount(ctx, b.body, w, 17) * 23;
+        if (b.note) h += 22;
+        return h + 14; // the gap that keeps two blocks from touching
+    }
+
+    lineCount(
+        ctx: CanvasRenderingContext2D,
+        s: string,
+        w: number,
+        size: number,
+        weight = '400'
+    ): number {
+        ctx.font = `${weight} ${size}px ${FONT}`;
+        return this.wrap(ctx, s, w).length;
+    }
+
+    drawBlock(
+        ctx: CanvasRenderingContext2D,
+        b: MenuBlock,
+        x: number,
+        y: number,
+        w: number
+    ): number {
+        const start = y;
+        if (b.head) {
+            this.text(ctx, b.head, { x, y, size: 19, colour: RED, weight: '600' });
+            y += 30;
+        }
+        if (b.title) {
+            const n = this.lineCount(ctx, b.title, w, 17, '600');
+            this.text(ctx, b.title, {
+                x, y, size: 17, colour: INK, weight: '600',
+                maxWidth: w, lineHeight: 22,
+            });
+            y += n * 22 + 4;
+        }
+        if (b.body) {
+            const n = this.lineCount(ctx, b.body, w, 17);
+            this.text(ctx, b.body, {
+                x, y, size: 17, colour: INK, maxWidth: w, lineHeight: 23,
+            });
+            y += n * 23;
+        }
+        if (b.note) {
+            this.text(ctx, b.note, { x, y, size: 15, colour: MUTED, maxWidth: w });
+            y += 22;
+        }
+        return y - start + 14;
+    }
+
+    /**
+     * Pour each column DOWN its own board, and overflow onto the next board.
+     *
+     * The two columns are streams, not one stream chopped in half — skills on the
+     * left, the road so far on the right. That split is the whole legibility of
+     * the board, and an earlier pass here lost it: flowing everything through one
+     * generic stream packed the left column solid and then spilled the timeline
+     * into the right, where it arrived with no heading over it and three quarters
+     * of the column empty underneath. Mechanically correct, and a mess to read.
+     *
+     * So a column that runs out of room continues in the SAME column on the next
+     * board, and the board count is however many the longer stream needs.
+     */
+    menuFlow(ctx: CanvasRenderingContext2D, colW: number, h: number): MenuBlock[][][] {
+        const { left, right } = this.menuBlocks();
+        const cols = [
+            this.flowColumn(ctx, left, colW, h),
+            this.flowColumn(ctx, right, colW, h),
+        ];
+
+        const boards = Math.max(cols[0].length, cols[1].length);
+        const pages: MenuBlock[][][] = [];
+        for (let p = 0; p < boards; p++) {
+            pages.push([cols[0][p] ?? [], cols[1][p] ?? []]);
+        }
+        return pages;
+    }
+
+    /** One column's worth of blocks, chopped into per-board runs. */
+    flowColumn(
+        ctx: CanvasRenderingContext2D,
+        blocks: MenuBlock[],
+        colW: number,
+        h: number
+    ): MenuBlock[][] {
+        const top = (page: number) => (page === 0 ? MENU_TOP : MENU_TOP_CONT);
+        const bottom = h - 64; // the board number lives down there
+
+        const runs: MenuBlock[][] = [[]];
+        let y = top(0);
+
+        for (const b of blocks) {
+            const bh = this.blockHeight(ctx, b, colW);
+            // `y > top(...)` keeps a block that is simply taller than a whole
+            // column from looping forever looking for a board it fits on.
+            if (y + bh > bottom && y > top(runs.length - 1)) {
+                runs.push([]);
+                y = top(runs.length - 1);
+            }
+            runs[runs.length - 1].push(b);
+            y += bh;
+        }
+        return runs;
+    }
+
+    paintMenu() {
+        if (!this.menuPanel) return;
 
         const canvas = this.canvas(MENU_PANEL.w / 2, MENU_PANEL.h / 2);
         const ctx = canvas.getContext('2d')!;
@@ -264,61 +444,60 @@ export default class Content {
         const pad = 54;
         const colW = (canvas.width - pad * 3) / 2;
 
-        this.text(ctx, profile.identity.display, {
-            x: pad, y: 78, size: 48, colour: INK, weight: '700',
-        });
-        this.text(ctx, `${profile.identity.role} · ${profile.identity.affiliation}`, {
-            x: pad, y: 118, size: 21, colour: RED, maxWidth: canvas.width - pad * 2,
-        });
-        this.text(ctx, profile.bio, {
-            x: pad, y: 176, size: 21, colour: INK,
-            maxWidth: canvas.width - pad * 2, lineHeight: 30, maxLines: 3,
-        });
+        this.menuPages = this.menuFlow(ctx, colW, canvas.height);
+        const page = Math.min(this.menuPage, this.menuPages.length - 1);
 
-        // Two columns below the bio: skills on the left, the road so far on the
-        // right. Both are loops over the JSON — neither knows how long it is.
-        let y = 300;
-        for (const group of profile.skills as any[]) {
-            this.text(ctx, group.group, {
-                x: pad, y, size: 19, colour: RED, weight: '600',
+        if (page === 0) {
+            this.text(ctx, profile.identity.display, {
+                x: pad, y: 78, size: 48, colour: INK, weight: '700',
             });
-            this.text(ctx, group.items.join(' · '), {
-                x: pad, y: y + 26, size: 17, colour: INK,
-                maxWidth: colW, lineHeight: 23, maxLines: 2,
+            this.text(ctx, `${profile.identity.role} · ${profile.identity.affiliation}`, {
+                x: pad, y: 118, size: 21, colour: RED, maxWidth: canvas.width - pad * 2,
             });
-            y += 66;
+            this.text(ctx, profile.bio, {
+                x: pad, y: 176, size: 21, colour: INK,
+                maxWidth: canvas.width - pad * 2, lineHeight: 30, maxLines: 3,
+            });
+        } else {
+            this.text(ctx, profile.identity.display, {
+                x: pad, y: 74, size: 24, colour: MUTED, weight: '600',
+            });
         }
 
-        const rx = pad * 2 + colW;
-        let ry = 300;
-        this.text(ctx, 'Experience', { x: rx, y: ry, size: 19, colour: RED, weight: '600' });
-        ry += 30;
-        for (const job of profile.experience as any[]) {
-            this.text(ctx, `${job.role} — ${job.org}`, {
-                x: rx, y: ry, size: 17, colour: INK, weight: '600',
-                maxWidth: colW, lineHeight: 22, maxLines: 2,
-            });
-            this.text(ctx, job.when, { x: rx, y: ry + 42, size: 15, colour: MUTED });
-            ry += 70;
-        }
-        this.text(ctx, profile.labels.experience_more, {
-            x: rx, y: ry, size: 15, colour: MUTED, maxWidth: colW,
+        this.menuPages[page].forEach((column, c) => {
+            const x = pad + c * (colW + pad);
+            let y = page === 0 ? MENU_TOP : MENU_TOP_CONT;
+            for (const b of column) {
+                y += this.drawBlock(ctx, b, x, y, colW);
+            }
         });
 
-        ry += 52;
-        this.text(ctx, 'Timeline', { x: rx, y: ry, size: 19, colour: RED, weight: '600' });
-        ry += 30;
-        for (const t of (profile.timeline as any[]).slice(0, 5)) {
-            this.text(ctx, `${t.when}  ${t.what}`, {
-                x: rx, y: ry, size: 16, colour: INK, maxWidth: colW, lineHeight: 21, maxLines: 1,
+        if (this.menuPages.length > 1) {
+            this.text(ctx, `${page + 1} / ${this.menuPages.length}`, {
+                x: canvas.width / 2, y: canvas.height - 30,
+                size: 17, colour: MUTED, align: 'center',
             });
-            ry += 26;
         }
-        this.text(ctx, profile.labels.timeline_more, {
-            x: rx, y: ry + 6, size: 15, colour: MUTED, maxWidth: colW,
-        });
 
-        this.apply(panel, canvas);
+        this.apply(this.menuPanel, canvas);
+    }
+
+    /** Next board along the wall. Same gesture as the next cart. */
+    nextMenu() {
+        if (!this.menuPages || this.menuPages.length < 2) return;
+        this.menuPage = (this.menuPage + 1) % this.menuPages.length;
+        this.application.world?.audioManager?.playAudio('mouseUp', {
+            volume: 0.35,
+            randDetuneScale: 0.1,
+        });
+        this.paintMenu();
+    }
+
+    menuLabel(): string {
+        const of = this.menuPages?.length ?? 1;
+        return of > 1
+            ? `About · 水牌  ${this.menuPage + 1}/${of} — click to turn the board`
+            : 'About · 水牌';
     }
 
     // ----------------------------------------------------------------------
@@ -504,7 +683,7 @@ export default class Content {
     ) {
         ctx.fillStyle = o.colour;
         ctx.textAlign = o.align ?? 'left';
-        ctx.font = `${o.weight ?? '400'} ${o.size}px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif`;
+        ctx.font = `${o.weight ?? '400'} ${o.size}px ${FONT}`;
 
         if (!o.maxWidth) {
             ctx.fillText(content, o.x, o.y);

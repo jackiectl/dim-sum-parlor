@@ -84,14 +84,23 @@ export default class World {
             });
         }
 
-        // The menu board — about, skills, experience.
+        // The menu board — about, skills, experience. Same gesture as the cart:
+        // the first click walks you over to it, and once you are standing there a
+        // click turns to the next board. A 水牌 is several boards hung in a row, so
+        // there is nothing to explain and no button to find.
         const menu = p.get('menuBoard');
         const menuFace = p.get('menuFace');
         if (menu && menuFace) {
             i.register({
                 objects: [menu, menuFace],
-                label: 'About · 水牌',
-                onClick: () => this.camera.transition(CameraKey.MENU, 1200),
+                label: () => this.content.menuLabel(),
+                onClick: () => {
+                    if (this.camera.currentKeyframe === CameraKey.MENU) {
+                        this.content.nextMenu();
+                    } else {
+                        this.camera.transition(CameraKey.MENU, 1200);
+                    }
+                },
                 highlight: [menuFace],
             });
         }

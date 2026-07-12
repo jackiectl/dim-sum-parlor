@@ -164,14 +164,377 @@ def material(key, emit=0.0):
     rgb, rough, metal = PALETTE[key]
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
     if emit:
         bsdf.inputs["Emission Color"].default_value = (*rgb, 1.0)
         bsdf.inputs["Emission Strength"].default_value = emit
+    elif key in SURFACES:
+        # A neon tube is lit gas. It has no surface to weather — everything else does.
+        SURFACES[key](nt, bsdf, rgb, rough)
     return mat
+
+
+# --------------------------------------------------------------------------
+# Surfaces — what stops the room reading as plastic
+# --------------------------------------------------------------------------
+#
+# The PALETTE above is flat colour, and flat colour was the whole of the plastic
+# look: nothing in a real parlor is the same value twice. Weathering it is very
+# nearly free HERE, because bake() bakes COMBINED — base colour and lighting land
+# in the same atlas. So a procedural texture costs some extra entropy in a JPEG we
+# already ship and NOTHING at runtime: the browser still reads one
+# MeshBasicMaterial off one lightmap. Detail that would need a normal map, a
+# roughness map and a second UV set in a lit renderer is, in a baked one, just
+# more interesting pixels in a file that was going over the wire anyway.
+#
+# Every one of these is driven from WORLD POSITION, never UV. Both alternatives
+# fail quietly rather than loudly, which is why this is worth writing down:
+#
+#   - UV is wrong because bake() re-lays every UV with smart_project. A UV-driven
+#     procedural would be diced up and scattered across the atlas islands.
+#   - Generated and Object are wrong because every prop here is a unit primitive
+#     carrying its real size in the object SCALE (see box()). Both spaces
+#     normalise that away, so a teacup and a six-metre wall would get the same
+#     number of noise cells.
+#
+# World position is the only space in which "a 4cm terrazzo chip" means 4cm on
+# every object in the room.
+
+
+def _plug(nt, socket, val):
+    """Accept a socket, an rgb tuple, or a scalar for any node input."""
+    if isinstance(val, bpy.types.NodeSocket):
+        nt.links.new(val, socket)
+    elif isinstance(val, (tuple, list)):
+        socket.default_value = (*val, 1.0) if len(val) == 3 else tuple(val)
+    else:
+        socket.default_value = val
+
+
+def coords(nt, scale=(1.0, 1.0, 1.0)):
+    """World position, optionally stretched.
+
+    The stretch is the whole trick behind grain: scale the coordinate DOWN on one
+    axis and the noise varies slowly along it, which smears the pattern into
+    streaks running that way. Isotropic noise on timber reads as marble.
+    """
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    m = nt.nodes.new("ShaderNodeMapping")
+    m.inputs["Scale"].default_value = scale
+    nt.links.new(geo.outputs["Position"], m.inputs["Vector"])
+    return m.outputs["Vector"]
+
+
+def height(nt):
+    """Metres above the floor — for anything gravity decides."""
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(geo.outputs["Position"], sep.inputs["Vector"])
+    div = nt.nodes.new("ShaderNodeMath")
+    div.operation = "DIVIDE"
+    div.inputs[1].default_value = LAYOUT["room"]["h"]  # normalise to ceiling = 1.0
+    nt.links.new(sep.outputs["Z"], div.inputs[0])
+    return div.outputs["Value"]
+
+
+def noise(nt, vec, scale, detail=6.0, rough=0.55, distortion=0.0):
+    n = nt.nodes.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = scale
+    n.inputs["Detail"].default_value = detail
+    n.inputs["Roughness"].default_value = rough
+    n.inputs["Distortion"].default_value = distortion
+    nt.links.new(vec, n.inputs["Vector"])
+    return n.outputs["Fac"]
+
+
+def voronoi(nt, vec, scale, feature="F1", randomness=1.0):
+    v = nt.nodes.new("ShaderNodeTexVoronoi")
+    v.feature = feature
+    v.voronoi_dimensions = "3D"
+    v.inputs["Scale"].default_value = scale
+    v.inputs["Randomness"].default_value = randomness
+    nt.links.new(vec, v.inputs["Vector"])
+    return v
+
+
+def wave(nt, vec, scale, distortion, detail=3.0, direction="DIAGONAL"):
+    w = nt.nodes.new("ShaderNodeTexWave")
+    w.wave_type = "BANDS"
+    w.bands_direction = direction
+    w.inputs["Scale"].default_value = scale
+    w.inputs["Distortion"].default_value = distortion
+    w.inputs["Detail"].default_value = detail
+    nt.links.new(vec, w.inputs["Vector"])
+    return w.outputs["Fac"]
+
+
+def ramp(nt, fac, stops):
+    """A ColorRamp straight from a scalar to real colours — no Mix node needed."""
+    r = nt.nodes.new("ShaderNodeValToRGB")
+    nt.links.new(fac, r.inputs["Fac"])
+    el = r.color_ramp.elements
+    for e in list(el)[1:]:
+        el.remove(e)
+    el[0].position, el[0].color = stops[0][0], (*stops[0][1], 1.0)
+    for pos, rgb in stops[1:]:
+        el.new(pos).color = (*rgb, 1.0)
+    return r.outputs["Color"]
+
+
+def mix(nt, a, b, fac=1.0, blend="MIX"):
+    m = nt.nodes.new("ShaderNodeMixRGB")
+    m.blend_type = blend
+    _plug(nt, m.inputs["Fac"], fac)
+    _plug(nt, m.inputs["Color1"], a)
+    _plug(nt, m.inputs["Color2"], b)
+    return m.outputs["Color"]
+
+
+def grey(nt, colour):
+    n = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(colour, n.inputs["Color"])
+    return n.outputs["Val"]
+
+
+def bump(nt, bsdf, h, strength=0.2, distance=0.004):
+    """Real relief, and in a baked scene it is REAL — a bump changes the shading
+    normal, which changes how the lamps catch the surface, which is what Cycles
+    writes into the atlas. This is the one lighting cue a flat colour can never
+    fake."""
+    b = nt.nodes.new("ShaderNodeBump")
+    b.inputs["Strength"].default_value = strength
+    b.inputs["Distance"].default_value = distance
+    nt.links.new(h, b.inputs["Height"])
+    nt.links.new(b.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def roughen(nt, bsdf, fac, lo, hi):
+    """Roughness is the cheapest realism there is. A surface with one roughness
+    everywhere is a surface nobody has ever touched."""
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["To Min"].default_value = lo
+    mr.inputs["To Max"].default_value = hi
+    nt.links.new(fac, mr.inputs["Value"])
+    nt.links.new(mr.outputs["Result"], bsdf.inputs["Roughness"])
+
+
+def surf_wall(nt, bsdf, rgb, rough):
+    """Plaster, and forty years of steam and cigarettes.
+
+    Three things at once, and it is the third that sells it: broad blotches where
+    the damp got in, a grime line climbing out of the floor, and a fine tooth that
+    catches the pendant lamps at a grazing angle.
+    """
+    blotch = noise(nt, coords(nt), scale=1.7, detail=8, rough=0.62)
+    face = ramp(nt, blotch, [
+        (0.28, (0.44, 0.36, 0.26)),   # damp — browner and darker
+        (0.52, rgb),
+        (0.76, (0.67, 0.60, 0.47)),   # scrubbed back to something like clean
+    ])
+
+    # Gravity and smoke. Dirt climbs off the floor and gives up by knee height;
+    # the ceiling gets its own stain, from forty years of the kitchen.
+    dirt = ramp(nt, height(nt), [
+        (0.000, (0.50, 0.45, 0.38)),
+        (0.150, (1.00, 1.00, 1.00)),  # ~0.5m up, clean
+        (0.820, (1.00, 1.00, 1.00)),
+        (1.000, (0.78, 0.73, 0.63)),  # the ceiling line, smoked
+    ])
+    _plug(nt, bsdf.inputs["Base Color"], mix(nt, face, dirt, blend="MULTIPLY"))
+
+    tooth = noise(nt, coords(nt), scale=55, detail=4)
+    bump(nt, bsdf, tooth, strength=0.28, distance=0.003)
+    roughen(nt, bsdf, blotch, rough - 0.06, rough + 0.04)
+
+
+def surf_floor(nt, bsdf, rgb, rough):
+    """水磨石 — terrazzo. Chips of marble and granite ground flat into cement: the
+    floor of every old tea house, school and hospital in Guangzhou.
+
+    Voronoi IS this material. A Voronoi cell is a random region of a random
+    colour, which is precisely what a chip is — so the texture that everywhere
+    else is a cheap trick is, here, a literal model of how the floor was made.
+    """
+    v = coords(nt)
+
+    # ~3cm chips. Colour comes from the cell's random Color, flattened to a scalar
+    # so a ramp can put it in OUR palette rather than Voronoi's rainbow.
+    #
+    # Kept DARK, and that is a design constraint rather than a taste call. The
+    # PALETTE note above is explicit that the floor is near-black green so the room
+    # has darks to push the neon against. The first pass ran the chips up to a near
+    # white and threw in a red one, which is a real terrazzo and completely the
+    # wrong room: the floor lit up, started competing with the sign, and undid the
+    # thing the dark palette was for. A few pale chips, no saturated ones.
+    chips = ramp(nt, grey(nt, voronoi(nt, v, scale=30).outputs["Color"]), [
+        (0.12, (0.08, 0.11, 0.09)),   # dark serpentine
+        (0.45, (0.19, 0.23, 0.20)),
+        (0.72, (0.33, 0.36, 0.33)),   # grey granite
+        (0.91, (0.55, 0.55, 0.51)),   # a pale one, now and then
+    ])
+    # A finer aggregate scattered through the cement between them.
+    fines = ramp(nt, grey(nt, voronoi(nt, v, scale=110).outputs["Color"]), [
+        (0.35, (0.13, 0.16, 0.14)),
+        (0.72, (0.28, 0.30, 0.28)),
+    ])
+    # DISTANCE_TO_EDGE is the distance to the chip's border — which is exactly
+    # where the cement shows. Nothing else in the node set knows that.
+    #
+    # `cement` is 1 ON the seam and 0 in the middle of a chip, so it is the Fac
+    # that picks between them — chip inside, cement at the border, and NOT the
+    # other way round, which paints the chips into the grout and is exactly as
+    # wrong as it sounds.
+    edge = voronoi(nt, v, scale=30, feature="DISTANCE_TO_EDGE").outputs["Distance"]
+    cement = ramp(nt, edge, [(0.000, (1.0, 1.0, 1.0)), (0.022, (0.0, 0.0, 0.0))])
+
+    _plug(nt, bsdf.inputs["Base Color"], mix(nt, chips, fines, fac=cement))
+
+    # Ground flat and polished for decades, so barely any relief — but cement is
+    # softer than stone and has worn a hair below it. Same reason the chips come
+    # up glossy and the cement stays dull.
+    bump(nt, bsdf, edge, strength=0.10, distance=0.0015)
+    roughen(nt, bsdf, cement, rough - 0.25, rough + 0.20)
+
+
+def _timber(nt, bsdf, rgb, rough, dark, pale):
+    """Grain, stretched along X.
+
+    X is the long axis of the counter, the shelf boards and the table aprons — the
+    pieces you stand next to. The same stretch runs the grain down the length of a
+    table top, which is also where a board's grain belongs. The side walls are the
+    one degenerate case (constant X, so they mottle instead of streak) and there is
+    no timber on them.
+    """
+    g = noise(nt, coords(nt, scale=(0.28, 6.5, 6.5)), scale=3.2, detail=8,
+              rough=0.62, distortion=1.4)
+    face = ramp(nt, g, [(0.30, dark), (0.54, rgb), (0.80, pale)])
+
+    # Pores: a second, much finer streak multiplied down over the first.
+    pore = noise(nt, coords(nt, scale=(0.10, 8.0, 8.0)), scale=16, detail=6)
+    face = mix(nt, face, ramp(nt, pore, [(0.38, (0.62, 0.58, 0.56)), (0.66, (1, 1, 1))]),
+               blend="MULTIPLY")
+    _plug(nt, bsdf.inputs["Base Color"], face)
+
+    bump(nt, bsdf, pore, strength=0.18, distance=0.0012)
+    roughen(nt, bsdf, g, rough + 0.10, rough - 0.10)
+
+
+def surf_wood(nt, bsdf, rgb, rough):
+    _timber(nt, bsdf, rgb, rough, (0.10, 0.04, 0.03), (0.34, 0.16, 0.10))
+
+
+def surf_wood_light(nt, bsdf, rgb, rough):
+    _timber(nt, bsdf, rgb, rough, (0.30, 0.17, 0.08), (0.62, 0.42, 0.24))
+
+
+def surf_bamboo(nt, bsdf, rgb, rough):
+    """The steamers are cylinders and the strips are wound AROUND them — so the
+    texture has to change fast with height and slowly around the circumference.
+    That is the ×26 on Z and nothing on X and Y."""
+    strips = noise(nt, coords(nt, scale=(1.0, 1.0, 26.0)), scale=2.6, detail=6,
+                   distortion=0.5)
+    _plug(nt, bsdf.inputs["Base Color"], ramp(nt, strips, [
+        (0.32, (0.52, 0.36, 0.17)),   # a scorched strip — they sit over steam all day
+        (0.52, rgb),
+        (0.78, (0.86, 0.71, 0.44)),
+    ]))
+    bump(nt, bsdf, strips, strength=0.42, distance=0.0022)
+    roughen(nt, bsdf, strips, rough + 0.08, rough - 0.06)
+
+
+def surf_marble(nt, bsdf, rgb, rough):
+    """Veining, softly.
+
+    A Wave with its distortion cranked is the oldest trick in procedural texturing,
+    and the first pass here proved you can still get it wrong: distortion at 13 and
+    the ramp pinched into a 0.04-wide band gave hairlines wandering over a white
+    slab — a contour map, not a stone. A vein is a WIDE, soft bloom of
+    slightly-different rock, and it is the width that does all the work. Less
+    distortion, a ramp band four times wider, and a vein only a shade off the body
+    colour. Everything separating marble from cracked plaster is in those numbers.
+    """
+    v = coords(nt)
+    veins = ramp(nt, wave(nt, v, scale=1.1, distortion=6.0, detail=4), [
+        (0.34, rgb),
+        (0.50, (0.70, 0.68, 0.64)),
+        (0.66, rgb),
+    ])
+    # Broad cloudiness under it, so the slab is never the same white twice.
+    cloud = ramp(nt, noise(nt, coords(nt), scale=2.2, detail=5), [
+        (0.35, (0.88, 0.87, 0.84)), (0.72, (1.0, 1.0, 1.0))])
+    _plug(nt, bsdf.inputs["Base Color"], mix(nt, veins, cloud, blend="MULTIPLY"))
+    roughen(nt, bsdf, noise(nt, coords(nt), scale=40), rough - 0.06, rough + 0.06)
+
+
+def surf_porcelain(nt, bsdf, rgb, rough):
+    """開片 — crackle glaze. Marble's veins on white china would just read as
+    grime, so the cups get the thing that actually happens to them: a fine web of
+    crazing in the glaze, which is Voronoi's cell BORDERS and nothing else. Kept
+    faint on purpose — at teacup size in the atlas, any more than this is noise."""
+    web = voronoi(nt, coords(nt), scale=90, feature="DISTANCE_TO_EDGE")
+    _plug(nt, bsdf.inputs["Base Color"], ramp(nt, web.outputs["Distance"], [
+        (0.004, (0.78, 0.76, 0.72)), (0.030, rgb)]))
+
+
+def surf_felt(nt, bsdf, rgb, rough):
+    fuzz = noise(nt, coords(nt), scale=140, detail=3)
+    _plug(nt, bsdf.inputs["Base Color"], ramp(nt, fuzz, [
+        (0.36, (0.06, 0.24, 0.15)), (0.68, (0.13, 0.40, 0.26))]))
+    bump(nt, bsdf, fuzz, strength=0.30, distance=0.0006)
+
+
+def surf_paper(nt, bsdf, rgb, rough):
+    mottle = noise(nt, coords(nt), scale=9, detail=6)
+    _plug(nt, bsdf.inputs["Base Color"], ramp(nt, mottle, [
+        (0.34, (0.80, 0.72, 0.55)), (0.70, rgb)]))
+    bump(nt, bsdf, mottle, strength=0.12, distance=0.001)
+
+
+def _tarnish(nt, bsdf, rgb, rough, spread):
+    """Metal only ever fails one way in a room this dark: a perfectly uniform
+    roughness turns the whole fitting into one mirror, and one mirror in a black
+    room is a black fitting. Break the roughness and it catches the lamps."""
+    n = noise(nt, coords(nt), scale=22, detail=6)
+    roughen(nt, bsdf, n, rough - spread, rough + spread)
+    _plug(nt, bsdf.inputs["Base Color"],
+          ramp(nt, n, [(0.30, tuple(c * 0.72 for c in rgb)), (0.75, rgb)]))
+
+
+def surf_brass(nt, bsdf, rgb, rough):
+    _tarnish(nt, bsdf, rgb, rough, 0.18)
+
+
+def surf_steel(nt, bsdf, rgb, rough):
+    _tarnish(nt, bsdf, rgb, rough, 0.12)
+
+
+def surf_red(nt, bsdf, rgb, rough):
+    """Lacquer, brushed on by hand and chipped by a hundred thousand chair backs."""
+    n = noise(nt, coords(nt), scale=6, detail=7)
+    _plug(nt, bsdf.inputs["Base Color"], ramp(nt, n, [
+        (0.30, (0.38, 0.06, 0.06)), (0.55, rgb), (0.82, (0.68, 0.16, 0.12))]))
+    roughen(nt, bsdf, n, rough + 0.12, rough - 0.12)
+
+
+SURFACES = {
+    "wall": surf_wall,
+    "ceiling": surf_wall,
+    "floor": surf_floor,
+    "wood": surf_wood,
+    "woodLight": surf_wood_light,
+    "bamboo": surf_bamboo,
+    "marble": surf_marble,
+    "porcelain": surf_porcelain,
+    "felt": surf_felt,
+    "paper": surf_paper,
+    "brass": surf_brass,
+    "steel": surf_steel,
+    "red": surf_red,
+}
 
 
 def paint(obj, key, emit=0.0):

@@ -118,6 +118,12 @@ export default class Interactables {
                 this.click();
                 hit.onClick();
             }
+
+            // A finger has no hover. It fires pointermove on the way down and then
+            // never again, so without this the thing you tapped keeps its highlight
+            // and its label for the rest of the session. Drop the hover with the
+            // finger — a mouse, which really is still pointing at it, keeps it.
+            if (e.pointerType !== 'mouse') this.setHovered(undefined);
         });
 
         window.addEventListener('pointermove', (e) => {
