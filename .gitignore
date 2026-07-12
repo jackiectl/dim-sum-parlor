@@ -4,3 +4,5 @@ package-lock.json
 *.psd
 
 public/
+# Blender preview renders — reproducible from tools/blender/parlor.py
+tools/blender/preview/
