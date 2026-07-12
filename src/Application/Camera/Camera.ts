@@ -118,8 +118,13 @@ export default class Camera extends EventEmitter {
     }
 
     setInstance() {
+        // 48°, not upstream's 35°. That was chosen for a bedroom you view from
+        // across the room; the parlor is 5.6 m deep and the camera is already
+        // against the front door, so there is nowhere left to back up to. A
+        // narrow lens in a small room shows you a wall. This roughly matches the
+        // 20 mm preview lens the Blender layout was judged with.
         this.instance = new THREE.PerspectiveCamera(
-            35,
+            48,
             this.sizes.width / this.sizes.height,
             10,
             900000

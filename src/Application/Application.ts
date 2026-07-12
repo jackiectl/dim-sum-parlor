@@ -66,6 +66,14 @@ export default class Application {
         this.ui = new UI();
 
         const urlParams = new URLSearchParams(window.location.search);
+
+        // A handle on the scene for tools/shoot.js and for poking around in
+        // devtools. Never exposed in a normal session.
+        if (urlParams.has('debug') || urlParams.has('autostart')) {
+            //@ts-ignore
+            window.Application = this;
+        }
+
         if (urlParams.has('debug')) {
             this.stats = new Stats();
             this.stats.showPanel(0);

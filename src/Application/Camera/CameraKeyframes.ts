@@ -10,8 +10,11 @@ export class CameraKeyframeInstance {
     focalPoint: THREE.Vector3;
 
     constructor(keyframe: CameraKeyframe) {
-        this.position = keyframe.position;
-        this.focalPoint = keyframe.focalPoint;
+        // Clone, don't alias. A live keyframe mutates its position every frame
+        // (parallax, tweens), and holding the Vector3 out of `keys` by reference
+        // would quietly rewrite the constant table the scene is authored against.
+        this.position = keyframe.position.clone();
+        this.focalPoint = keyframe.focalPoint.clone();
     }
 
     update() {}
@@ -27,7 +30,7 @@ export class CameraKeyframeInstance {
  * Approve an angle in a Blender render and it ships — that is the point of
  * keeping both lists in the same coordinates.
  */
-const keys: { [key in CameraKey]: CameraKeyframe } = {
+export const keys: { [key in CameraKey]: CameraKeyframe } = {
     // Outside, above the roof. Only ever seen behind the loading screen.
     loading: {
         position: new THREE.Vector3(0, 5200, -9000),
@@ -48,10 +51,11 @@ const keys: { [key in CameraKey]: CameraKeyframe } = {
         position: new THREE.Vector3(0, 1600, -100),
         focalPoint: new THREE.Vector3(0, 1750, 2300),
     },
-    // The cart has rolled up to you. This is where the projects are read.
+    // The cart has rolled up to you. Nearly square-on: the price cards are
+    // coplanar, and a steep angle would squash the far one to nothing.
     cart: {
-        position: new THREE.Vector3(-850, 1350, -1450),
-        focalPoint: new THREE.Vector3(-2000, 900, -550),
+        position: new THREE.Vector3(-1750, 1300, -1750),
+        focalPoint: new THREE.Vector3(-2000, 1050, -550),
     },
     // Facing the menu board on the side wall.
     menu: {

@@ -93,6 +93,17 @@ const LoadingScreen: React.FC<LoadingProps> = () => {
         }
     }, []);
 
+    // ?autostart walks in without a click. There is no GPU on the cluster login
+    // node, so the parlor can only be seen by driving a headless browser, and a
+    // headless run has nobody to press the button. Also what the screenshot tool
+    // in tools/shoot.js uses.
+    useEffect(() => {
+        if (!doneLoading) return;
+        if (!new URLSearchParams(window.location.search).has('autostart')) return;
+        const timer = setTimeout(start, 1200);
+        return () => clearTimeout(timer);
+    }, [doneLoading, start]);
+
     const getSpace = (sourceName: string) => {
         let spaces = '';
         for (let i = 0; i < 24 - sourceName.length; i++) spaces += '\xa0';

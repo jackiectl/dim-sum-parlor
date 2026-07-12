@@ -3,7 +3,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import UIEventBus from '../EventBus';
 
-const HELP_TEXT = 'Click anywhere to begin';
+// Upstream pointed you at a CRT to click into. There is no CRT here — the parlor
+// is read by picking things up, so the prompt has to name the things.
+const HELP_TEXT = 'Click the cart, the menu, the teapot · 點一點';
 
 type HelpPromptProps = {};
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import TWEEN from '@tweenjs/tween.js';
 import Application from '../Application';
 import Parlor from './Parlor';
+import { keys } from '../Camera/CameraKeyframes';
 import profile from '../../data/profile.json';
 
 /**
@@ -72,15 +73,36 @@ export default class Content {
 
         this.pages = this.paginate(this.cards(), baskets.length);
 
-        for (const basket of baskets) {
+        // The cart sits on the left of the room and the camera looks at it from
+        // the right, so the basket with the SMALLEST x lands on the RIGHT of the
+        // screen. Sorted by name the cards would read right-to-left. Sort them by
+        // where they actually appear instead.
+        const camera = keys.cart.position;
+        const right = new THREE.Vector3()
+            .subVectors(keys.cart.focalPoint, camera)
+            .normalize()
+            .cross(new THREE.Vector3(0, 1, 0));
+
+        const ordered = [...baskets].sort((a, b) => {
+            const pa = new THREE.Vector3();
+            const pb = new THREE.Vector3();
+            a.getWorldPosition(pa);
+            b.getWorldPosition(pb);
+            return pa.dot(right) - pb.dot(right);
+        });
+
+        for (const basket of ordered) {
             const pos = new THREE.Vector3();
             basket.getWorldPosition(pos);
 
             const label = this.makePanel(LID_LABEL.w, LID_LABEL.h);
-            // Stand the card up behind the basket, the way a real cart carries a
-            // price card behind each steamer.
-            label.position.set(pos.x, pos.y + 240, pos.z + 60);
-            label.rotation.y = Math.PI; // face the door, where the cart camera sits
+            // A price card stands just behind its steamer and only a little above
+            // it — any higher and it reads as floating rather than propped up.
+            label.position.set(pos.x, pos.y + 150, pos.z + 70);
+            // All three cards face the door, staying coplanar. Turning each one to
+            // face the camera instead fans them out, and from an angled view the
+            // near card then clips the corner off the one behind it.
+            label.rotation.y = Math.PI;
             this.scene.add(label);
             this.lidLabels.push(label);
         }
@@ -184,29 +206,62 @@ export default class Content {
         const ctx = canvas.getContext('2d')!;
         this.paper(ctx, canvas.width, canvas.height);
 
+        const pad = 54;
+        const colW = (canvas.width - pad * 3) / 2;
+
         this.text(ctx, profile.identity.display, {
-            x: 48, y: 76, size: 46, colour: INK, weight: '700',
+            x: pad, y: 78, size: 48, colour: INK, weight: '700',
         });
         this.text(ctx, `${profile.identity.role} · ${profile.identity.affiliation}`, {
-            x: 48, y: 120, size: 22, colour: RED, maxWidth: canvas.width - 96,
+            x: pad, y: 118, size: 21, colour: RED, maxWidth: canvas.width - pad * 2,
         });
         this.text(ctx, profile.bio, {
-            x: 48, y: 190, size: 22, colour: INK,
-            maxWidth: canvas.width - 96, lineHeight: 32, maxLines: 5,
+            x: pad, y: 176, size: 21, colour: INK,
+            maxWidth: canvas.width - pad * 2, lineHeight: 30, maxLines: 3,
         });
 
-        // Skills, as the groups the JSON already carries.
-        let y = 380;
+        // Two columns below the bio: skills on the left, the road so far on the
+        // right. Both are loops over the JSON — neither knows how long it is.
+        let y = 300;
         for (const group of profile.skills as any[]) {
             this.text(ctx, group.group, {
-                x: 48, y, size: 20, colour: RED, weight: '600',
+                x: pad, y, size: 19, colour: RED, weight: '600',
             });
             this.text(ctx, group.items.join(' · '), {
-                x: 48, y: y + 28, size: 18, colour: INK,
-                maxWidth: canvas.width - 96, lineHeight: 24, maxLines: 2,
+                x: pad, y: y + 26, size: 17, colour: INK,
+                maxWidth: colW, lineHeight: 23, maxLines: 2,
             });
-            y += 74;
+            y += 66;
         }
+
+        const rx = pad * 2 + colW;
+        let ry = 300;
+        this.text(ctx, 'Experience', { x: rx, y: ry, size: 19, colour: RED, weight: '600' });
+        ry += 30;
+        for (const job of profile.experience as any[]) {
+            this.text(ctx, `${job.role} — ${job.org}`, {
+                x: rx, y: ry, size: 17, colour: INK, weight: '600',
+                maxWidth: colW, lineHeight: 22, maxLines: 2,
+            });
+            this.text(ctx, job.when, { x: rx, y: ry + 42, size: 15, colour: MUTED });
+            ry += 70;
+        }
+        this.text(ctx, profile.labels.experience_more, {
+            x: rx, y: ry, size: 15, colour: MUTED, maxWidth: colW,
+        });
+
+        ry += 52;
+        this.text(ctx, 'Timeline', { x: rx, y: ry, size: 19, colour: RED, weight: '600' });
+        ry += 30;
+        for (const t of (profile.timeline as any[]).slice(0, 5)) {
+            this.text(ctx, `${t.when}  ${t.what}`, {
+                x: rx, y: ry, size: 16, colour: INK, maxWidth: colW, lineHeight: 21, maxLines: 1,
+            });
+            ry += 26;
+        }
+        this.text(ctx, profile.labels.timeline_more, {
+            x: rx, y: ry + 6, size: 15, colour: MUTED, maxWidth: colW,
+        });
 
         this.apply(panel, canvas);
     }
