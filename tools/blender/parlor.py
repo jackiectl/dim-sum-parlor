@@ -561,6 +561,77 @@ def render_views(names, samples=48, res=(960, 540)):
             obj.hide_render = False
 
 
+def bake(size=2048, samples=128):
+    """Bake the Cycles lighting into one texture atlas.
+
+    This is how the upstream room and the shop we are modelled on both work, and
+    it is the single biggest thing between the parlor and looking real. Live
+    lights in three give you flat shading and no bounce: no shadow under the
+    counter, no pink wash where the neon meets the wall, no warm pool under each
+    lamp. Bake it once here — with a path tracer that knows all of that — and the
+    browser just reads the answer off a JPEG with a MeshBasicMaterial. Cheaper AND
+    better looking, which is a trade you rarely get.
+
+    The meshes are NOT joined. Joining is what upstream does (`ramenShopJoined`,
+    one atlas, one draw call), but the parlor is found by name at runtime —
+    `cartBasketLid0`, `teapotLid`, `soupPotLid` — and a join throws every name
+    away. So all 114 objects survive and merely SHARE a UV layout, packed across
+    objects in one multi-object unwrap. More draw calls than upstream, and worth
+    it: nothing silently stops being clickable.
+    """
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+
+    scene.render.bake.use_pass_direct = True
+    scene.render.bake.use_pass_indirect = True
+    scene.render.bake.margin = 6
+    scene.render.bake.use_clear = True
+
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    print(f"[parlor] baking {len(meshes)} meshes at {size}px / {samples} spp")
+
+    # One UV layout shared by everything. Every primitive comes out of Blender with
+    # its own UVs filling [0,1], so without this every object would be stacked on
+    # top of every other in the atlas and bake over each other.
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in meshes:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # The bake target has to be the active image node in every material.
+    img = bpy.data.images.new("parlorBaked", size, size)
+    targets = []
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = img
+        node.select = True
+        mat.node_tree.nodes.active = node
+        targets.append((mat, node))
+
+    bpy.ops.object.bake(type="COMBINED")
+
+    os.makedirs(OUT_MODEL, exist_ok=True)
+    path = os.path.join(OUT_MODEL, "baked_parlor.png")
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    print(f"[parlor] baked -> {path} ({os.path.getsize(path) / 1e6:.2f} MB)")
+
+    # Pull the image nodes back out before export. Leave them in and the glTF
+    # exporter embeds the whole atlas INSIDE the .glb — the texture would ship
+    # twice, once in the model and once as the file three actually loads.
+    for mat, node in targets:
+        mat.node_tree.nodes.remove(node)
+
+
 def export_glb(root):
     """Scale to millimetres and write the .glb the web app loads."""
     os.makedirs(OUT_MODEL, exist_ok=True)
@@ -588,8 +659,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--export", action="store_true")
+    ap.add_argument("--bake", action="store_true")
     ap.add_argument("--views", default="wide,counter,cart,table,topdown")
     ap.add_argument("--samples", type=int, default=48)
+    ap.add_argument("--bake-size", type=int, default=2048)
+    ap.add_argument("--bake-samples", type=int, default=128)
     args = ap.parse_args(argv)
 
     reset_scene()
@@ -599,6 +673,9 @@ def main():
 
     if args.render:
         render_views(args.views.split(","), samples=args.samples)
+    # Bake before export: it rewrites the UVs, and the .glb has to carry them.
+    if args.bake:
+        bake(size=args.bake_size, samples=args.bake_samples)
     if args.export:
         export_glb(root)
 
