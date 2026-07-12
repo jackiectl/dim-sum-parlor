@@ -89,3 +89,20 @@ body {
         transform: translate(0.075px, 0.025px) scale(1, 1);
     }
 }
+
+/* Hover label for parlor hotspots. Follows the cursor; the scene it is modelled
+   on has no hover state at all and pays for it with a painted "click me" sign. */
+.hover-label {
+    position: fixed;
+    z-index: 100;
+    pointer-events: none;
+    transform: translate(16px, 16px);
+    padding: 4px 10px;
+    border-radius: 3px;
+    background: rgba(28, 18, 14, 0.88);
+    color: #f4e4c8;
+    border: 1px solid rgba(193, 68, 58, 0.7);
+    font: 500 13px/1.3 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}

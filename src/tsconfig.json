@@ -3,6 +3,9 @@
         "target": "ES6",
         "lib": ["ES2020", "DOM", "DOM.Iterable"],
         "moduleResolution": "node",
+        // The parlor's text is drawn from data/profile.json at runtime, so the
+        // scene needs to import it as a typed module (iron law B).
+        "resolveJsonModule": true,
         "strict": true,
         "paths": {
             "three/examples/jsm/libs/dat.gui.module": ["../node_modules/@types/dat.gui"]

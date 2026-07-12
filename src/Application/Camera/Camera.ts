@@ -11,18 +11,23 @@ import Time from '../Utils/Time';
 import BezierEasing from 'bezier-easing';
 import {
     CameraKeyframeInstance,
-    MonitorKeyframe,
-    IdleKeyframe,
+    ParallaxKeyframe,
     LoadingKeyframe,
-    DeskKeyframe,
-    OrbitControlsStart,
+    StaticKeyframe,
 } from './CameraKeyframes';
 
+/**
+ * The zones of the parlor. Each is a parked camera the guest is flown to; the
+ * hotspots in Interactables decide when. Adding a zone is one enum entry plus one
+ * keyframe — no other file needs to know.
+ */
 export enum CameraKey {
-    IDLE = 'idle',
-    MONITOR = 'monitor',
     LOADING = 'loading',
-    DESK = 'desk',
+    HALL = 'hall',
+    TABLE = 'table',
+    COUNTER = 'counter',
+    CART = 'cart',
+    MENU = 'menu',
     ORBIT_CONTROLS_START = 'orbitControlsStart',
 }
 export default class Camera extends EventEmitter {
@@ -58,36 +63,26 @@ export default class Camera extends EventEmitter {
 
         this.freeCam = false;
 
+        // Out in the room the camera can sway freely; parked in front of something
+        // you are meant to read, it holds nearly still.
         this.keyframes = {
-            idle: new IdleKeyframe(),
-            monitor: new MonitorKeyframe(),
             loading: new LoadingKeyframe(),
-            desk: new DeskKeyframe(),
-            orbitControlsStart: new OrbitControlsStart(),
+            hall: new ParallaxKeyframe(CameraKey.HALL, 1.0),
+            table: new ParallaxKeyframe(CameraKey.TABLE, 0.7),
+            counter: new ParallaxKeyframe(CameraKey.COUNTER, 0.5),
+            cart: new ParallaxKeyframe(CameraKey.CART, 0.25),
+            menu: new ParallaxKeyframe(CameraKey.MENU, 0.25),
+            orbitControlsStart: new StaticKeyframe(CameraKey.ORBIT_CONTROLS_START),
         };
-
-        document.addEventListener('mousedown', (event) => {
-            event.preventDefault();
-            // @ts-ignore
-            if (event.target.id === 'prevent-click') return;
-            // print target and current keyframe
-            if (
-                this.currentKeyframe === CameraKey.IDLE ||
-                this.targetKeyframe === CameraKey.IDLE
-            ) {
-                this.transition(CameraKey.DESK);
-            } else if (
-                this.currentKeyframe === CameraKey.DESK ||
-                this.targetKeyframe === CameraKey.DESK
-            ) {
-                this.transition(CameraKey.IDLE);
-            }
-        });
 
         this.setPostLoadTransition();
         this.setInstance();
-        this.setMonitorListeners();
         this.setFreeCamListeners();
+    }
+
+    /** Fly back out to the middle of the hall. Every zone's way out. */
+    toHall() {
+        this.transition(CameraKey.HALL, 1200);
     }
 
     transition(
@@ -134,21 +129,6 @@ export default class Camera extends EventEmitter {
         this.scene.add(this.instance);
     }
 
-    setMonitorListeners() {
-        this.on('enterMonitor', () => {
-            this.transition(
-                CameraKey.MONITOR,
-                2000,
-                BezierEasing(0.13, 0.99, 0, 1)
-            );
-            UIEventBus.dispatch('enterMonitor', {});
-        });
-        this.on('leftMonitor', () => {
-            this.transition(CameraKey.DESK);
-            UIEventBus.dispatch('leftMonitor', {});
-        });
-    }
-
     setFreeCamListeners() {
         UIEventBus.on('freeCamToggle', (toggle: boolean) => {
             // if (toggle === this.freeCam) return;
@@ -171,7 +151,7 @@ export default class Camera extends EventEmitter {
             } else {
                 this.freeCam = false;
                 this.transition(
-                    CameraKey.IDLE,
+                    CameraKey.HALL,
                     4000,
                     TWEEN.Easing.Exponential.Out
                 );
@@ -183,7 +163,7 @@ export default class Camera extends EventEmitter {
 
     setPostLoadTransition() {
         UIEventBus.on('loadingScreenDone', () => {
-            this.transition(CameraKey.IDLE, 2500, TWEEN.Easing.Exponential.Out);
+            this.transition(CameraKey.HALL, 2500, TWEEN.Easing.Exponential.Out);
         });
     }
 
@@ -209,8 +189,10 @@ export default class Camera extends EventEmitter {
         );
         this.orbitControls.dampingFactor = 0.05;
         this.orbitControls.maxPolarAngle = Math.PI / 2;
-        this.orbitControls.minDistance = 4000;
-        this.orbitControls.maxDistance = 29000;
+        // The parlor is 6.6 x 5.6 m. Upstream's limits were sized for a room an
+        // order of magnitude bigger and would park free-cam outside the walls.
+        this.orbitControls.minDistance = 1500;
+        this.orbitControls.maxDistance = 9000;
 
         this.orbitControls.update();
     }

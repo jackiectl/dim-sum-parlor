@@ -274,7 +274,11 @@ def build_cart(root):
 
     # Baskets on the cart. Each one is a project slot; the count here is just how
     # many fit on a cart, NOT how many projects exist — the cart re-dresses itself.
-    slots = [(-0.3, 0.0), (0.0, 0.0), (0.3, 0.0)]
+    #
+    # The 0.35 spacing is set by the price card that stands behind each basket,
+    # not by the basket: the cards are 330 mm wide and would overlap at a tighter
+    # pitch. Change one and you must change the other (Content.ts, LID_LABEL).
+    slots = [(-0.35, 0.0), (0.0, 0.0), (0.35, 0.0)]
     for i, (ox, oy) in enumerate(slots):
         bx, by, bz = x + ox, y + oy, z + h + 0.04
         cylinder(f"cartBasket{i}", (bx, by, bz + 0.05), 0.14, 0.10, "prop", parent=cart)
