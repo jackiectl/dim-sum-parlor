@@ -371,6 +371,50 @@ audio {
     margin-top: 8px;
 }
 
+.speaker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 10px 20px;
+    border-top: 3px solid var(--chrome-lit);
+    border-left: 3px solid var(--chrome-lit);
+    border-right: 3px solid var(--chrome-dark);
+    border-bottom: 3px solid var(--chrome-dark);
+    background: var(--chrome);
+}
+
+.speaker:active {
+    border-color: var(--chrome-dark) var(--chrome-lit) var(--chrome-lit)
+        var(--chrome-dark);
+}
+
+.speaker .horn {
+    font-size: 1.2em;
+}
+
+.confirm {
+    margin-top: 10px;
+    padding: 16px 20px;
+    background: var(--chrome);
+    border-top: 3px solid var(--chrome-lit);
+    border-left: 3px solid var(--chrome-lit);
+    border-right: 3px solid var(--chrome-dark);
+    border-bottom: 3px solid var(--chrome-dark);
+}
+
+.confirm ul {
+    margin: 0 0 4px 26px;
+}
+
+.confirm li {
+    margin-bottom: 4px;
+}
+
+.confirm .btn-row {
+    margin-top: 14px;
+}
+
 .links {
     list-style: none;
 }
