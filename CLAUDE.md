@@ -97,17 +97,96 @@ vercel.json           outputDirectory = public/
   `ffi.d.ts`. 已在 `src/tsconfig.json` 修: `"types": []` 踢掉 ambient node 类型,
   并显式 `"lib": ["ES2020","DOM","DOM.Iterable"]` (否则 `Object.entries` 报错, 之前是
   `@types/node` 顺手补的).
-- **3D 场景在登录节点上截不了图** —— 无 X server / GPU, headless Firefox 拿不到 WebGL, 截出来纯黑.
-  DSP-OS 是纯 DOM, **可以**截 (`firefox --headless --screenshot`).
+- 🔴 **`node_modules` 软链到 scratch 时, scratch 上的目标目录必须叫 `node_modules`.**
+  2026-07-12 踩过: 目标叫 `pw-cache/site-3d-node_modules/` → **webpack 起不来, MODULE_NOT_FOUND**.
+  原因: Node 先 realpath 掉软链, 再逐级向上找**名叫 `node_modules`** 的目录. realpath 后是
+  `/pw-cache/site-3d-node_modules/webpack/bin/`, 它向上找 `/pw-cache/site-3d-node_modules/node_modules/`
+  —— 名字对不上, 兄弟包全部解析失败.
+  → 正确布局: **`pw-cache/site-3d/node_modules/`**, 软链 `site-3d/node_modules` 指过去.
+  (上层 CLAUDE.md 铁律 C 的表里写的 `site-3d-node_modules/` 是**坏的**, 已按此修正.)
+
+### ★ 3D 场景在登录节点上**能**截图 (2026-07-12 推翻旧记录)
+
+早期记的 "无 X server / GPU, headless Firefox 拿不到 WebGL, 截出来纯黑" —— 现象对, **归因错**.
+**瓶颈从来不是 GPU, 是缺 X server**: Firefox 走 GLX, 必须连 X. 所以 `salloc` 一个 GPU 节点
+**也没用** —— 计算节点同样没有 X server, 而且 CUDA 不是 OpenGL context.
+
+两条都验证过, 纯 CPU, 登录节点上直接跑:
+
+| 办法 | 命令 | 拿到什么 |
+|---|---|---|
+| Xvfb + Firefox | `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a firefox --headless --screenshot out.png <url>` | WebGL 2.0 / llvmpipe. 但 `--screenshot` 在 load 事件就截, **等不了 three.js 渲完**, 也点不了按钮 |
+| **Chromium SwiftShader** ★ 用这个 | `node tools/shoot.js` | 连 Xvfb 都不用. 能等、能点、能抓 console, 还能驱动相机切机位 |
+
+**`tools/shoot.js`**: puppeteer + Chromium(SwiftShader CPU 光栅化). 起 dev server 后跑:
+```bash
+npx webpack serve --config ./bundler/webpack.dev.js --port 8099   # 注意: 只绑外网 IP, 不绑 localhost
+node tools/shoot.js --zones hall,cart,menu,counter,table          # → tools/blender/preview/gl-*.png
+```
+它顺带把 **mesh 数 / 热点 / 推车页数 / 每张卡的标题 / console 错误 / 404** 全打出来 —— 是当前的冒烟测试.
+
+- **puppeteer 和 Chromium 装在 scratch, 不进 `package.json`** (`pw-cache/shot-env/` + `pw-cache/puppeteer-cache/`, 568 MB).
+  进了 devDependencies 的话, Vercel 每次部署都要下 170 MB 浏览器来构建一个静态站.
+- **`?autostart`**: loading 屏自己走进去 (headless 没人点按钮). `?debug` / `?autostart` 会把
+  `window.Application` 挂出来, 供 shoot.js 驱动相机.
+- DSP-OS 是纯 DOM, 本来就能截 (`firefox --headless --screenshot`).
   ⚠ 截图和 `.content` 的 0.18s 淡入动画有**竞态**, 偶尔截出空白内容区 —— 不是 bug, 重截一次即可.
 - 看图要 PIL: venv 在 `pw-cache/venv-img/`. 中文字体: `/usr/share/fonts/google-droid/DroidSansFallback.ttf`.
 
 ---
 
-## 4. 阶段二 (未开始)
+## 4. 阶段二 · 点心茶楼 (进行中, 2026-07-12 起)
 
-Ramen-Shop 式的点心店 —— 见上层 `CLAUDE.md` §3/§4 的元素映射表.
-**Ramen-Shop 的代码不能进这个仓库** (UNLICENSED, 铁律 0), 只能读 `pw-cache/sandbox/uploads/rms/` 学结构.
-好消息: 两边的引擎骨架都是 Bruno Simon 的 Three.js Journey 模板, 从 Henry 这边出发拿到的架子一样.
+**骨架已经跑通, 剩下的全是美术.** Ramen-Shop 的代码一行没进仓库 (铁律 0), 只读
+`pw-cache/sandbox/uploads/rms/` 学了它的**做法**.
 
-DSP-OS 和 `profile.json` 数据层在阶段二**可以留着** (显示器可以变成茶楼里的一块屏/水牌).
+### 已完成
+
+| 件 | 在哪 | 说明 |
+|---|---|---|
+| **茶楼几何** | `tools/blender/parlor.py` → `static/models/Parlor/parlor.glb` (0.54 MB) | 113 个 mesh, **全脚本生成**. 改布局 = 改 `LAYOUT` 常量, 不用手动建模 |
+| **场景** | `src/Application/World/Parlor.ts` | 按名字索引 mesh. Henry 的卧室 (3 个 glb + 3 张 4K 烘焙图, ~113 MB) **已从 sources.ts 全部移除** |
+| **交互** | `src/Application/World/Interactables.ts` | raycast + hover + 点击. 6 个热点 |
+| **内容** | `src/Application/World/Content.ts` | **CanvasTexture 运行时从 `profile.json` 画字** (铁律 B) |
+| **机位** | `src/Application/Camera/CameraKeyframes.ts` | 6 个 zone. 坐标直接从 `parlor.py` 的 `VIEWS` 换算 |
+| **截图** | `tools/shoot.js` | 见 §3 |
+
+### 🔴 坐标系 (最容易搞错的一条)
+
+glTF 导出把 Blender 的 Z-up 转成 Y-up: **Blender `(x, y, z)` → three `(x, z, -y)`. 深度轴取反.**
+→ 在 three 里 **大门在 -Z, 吧台在 +Z**, 和 Blender 里读起来正好相反.
+单位 mm (`parlor.py` 用米建模, 导出前 root scale ×1000).
+
+`parlor.py` 的 `VIEWS` 和 `CameraKeyframes.ts` 的 `keys` 是**同一批机位**的两种坐标.
+→ 在 Blender 渲染里认可的角度, 换算一下就是线上的角度. 别让两边漂移.
+
+### 元素映射 (已落地)
+
+| 物件 | mesh | 承载 | 现状 |
+|---|---|---|---|
+| 点心推车 | `cart` / `cartBasketLid0-2` | **research** (5) + coming_soon (2) | ✅ 自动分 **3 页**, 一车 3 笼. 加项目 = 加一条 JSON |
+| 水牌 (侧墙) | `menuBoard` / `menuFace` | bio / skills / experience / timeline | ✅ 全部 CanvasTexture |
+| 茶壺 | `teapot` / `teapotLid` | Contact | ✅ 点了掀盖 + `mailto:` |
+| 靚湯 | `soupPotLid` | **Publications** | ✅ 现在空的, 写 "In preparation" (铁律 B ④) |
+| 報紙架 | `rackPaper0-2` | → 2D 站 | ✅ `window.open` |
+| 麻雀檯 | `mahjongTop` | Credits | ⬜ 只有热点, 还没内容 |
+| 蒸笼塔 | `steamer0-6` | `.sum(dim=-1)` 的梗 | ✅ 几何在, 还没写字 |
+| 霓虹 | `neonDimSum` / `neonSumDim` | 招牌 | ⚠️ 只是发光方块, **没有 bloom, 不像霓虹** |
+
+### ⬜ 下一步 —— 全是美术, 骨架不用再动
+
+1. **配色/材质**: 现在是灰模色板 (`parlor.py` 的 `PALETTE`), 一片苍白, 像宜家展厅不像茶楼.
+   要暖木色 + 蒸汽 + 红金.
+2. **烘焙**: 现在是 three 里三盏 PointLight 实时打光, 又平又假. 走 Blender Cycles 烘焙 →
+   一张 lightmap + `MeshBasicMaterial` (Henry/Ramen 都是这么干的, `BakedModel.ts` 现成).
+3. **Bloom**: 霓虹要辉光. Ramen 用的是 selective bloom (mesh 进 layer 1 + `EffectComposer`).
+4. **真几何**: 虾饺/烧卖/叉烧包. 参数化建不出来 → 走 CC0 (Sketchfab / Poly Haven) 再脚本组装.
+5. 蒸汽粒子 (`CoffeeSteam.ts` 是现成的, 上游写好的).
+6. 麻雀檯的 Credits 内容.
+
+### 与 monitor 分支的关系
+
+**不 merge.** 阶段二是重做场景, 不是渐进改动.
+DSP-OS (`src/inner/`) 在 dim-sum 分支**还留着** (webpack 第二入口, `/os/index.html` 仍会构建),
+但**茶楼里没有任何东西指向它** —— 没有 CRT 了. 要么以后当茶楼里的一块屏, 要么删掉.
+`src/data/profile.json` 是两条分支的**共用内容源**, 谁改了都该同步过去.
