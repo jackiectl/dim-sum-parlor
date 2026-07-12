@@ -256,30 +256,32 @@ export default class MonitorScreen extends EventEmitter {
         // Scale factor to multiply depth offset by
         const scaleFactor = 4;
 
-        // Construct the texture layers
+        // Grime layers. Upstream ran these hot — a 0.5-opacity animated static
+        // layer sits directly on top of the text — which reads as a CRT but is
+        // painful to actually read. Enough to feel like glass, not enough to fight.
         const layers = {
             smudge: {
                 texture: textures.monitorSmudgeTexture,
                 blending: THREE.AdditiveBlending,
-                opacity: 0.12,
+                opacity: 0.04,
                 offset: 24,
             },
             innerShadow: {
                 texture: textures.monitorShadowTexture,
                 blending: THREE.NormalBlending,
-                opacity: 1,
+                opacity: 0.7,
                 offset: 5,
             },
             video: {
                 texture: this.videoTextures['video-1'],
                 blending: THREE.AdditiveBlending,
-                opacity: 0.5,
+                opacity: 0.08,
                 offset: 10,
             },
             video2: {
                 texture: this.videoTextures['video-2'],
                 blending: THREE.AdditiveBlending,
-                opacity: 0.1,
+                opacity: 0.03,
                 offset: 15,
             },
         };
