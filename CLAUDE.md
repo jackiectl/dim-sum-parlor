@@ -160,6 +160,59 @@ glTF 导出把 Blender 的 Z-up 转成 Y-up: **Blender `(x, y, z)` → three `(x
 `parlor.py` 的 `VIEWS` 和 `CameraKeyframes.ts` 的 `keys` 是**同一批机位**的两种坐标.
 → 在 Blender 渲染里认可的角度, 换算一下就是线上的角度. 别让两边漂移.
 
+### 🔴 glTF **不把 object scale 烤进顶点** —— 要尺寸必须用 world scale
+
+`parlor.py` 的 `box()` 是靠 `obj.scale = size` 来定尺寸的. 导出时这个 scale 作为 **node 的 TRS**
+出去, **不会** apply 到 mesh data (`export_apply=True` 只 apply modifier, 不 apply transform).
+
+→ 在 three 里 `mesh.geometry.boundingBox` 是个**单位立方体**, 真实尺寸散在整条 transform 链上:
+物体自己的 `1.4 x 0.4` × parlor root 的 `1000`.
+
+```ts
+mesh.getWorldScale(v);              // ✅ 1400 mm
+box.getSize(s).multiply(v);
+// mesh.scale 单独用 ❌ → 1.4, 差 1000 倍
+```
+
+2026-07-12 踩过: 霓虹招牌被算成 **1.4 mm**, canvas 开成 **2×0 像素** —— 字不是"太淡"或"位置不对",
+是**根本没有地方可画**. 编译过, 运行不报错, 就是什么都看不见.
+
+### 🔴 烘焙: `float_buffer=True` 是命门
+
+**Cycles bake 写的是 raw linear radiance, 直接进 buffer, 不过 view transform.**
+所以 AgX/Filmic 的高光滚降 (正是防止高光变白的那一步) **对烘焙完全无效**.
+
+8-bit buffer 会在**写入时**就把 >1.0 的值 clip 掉, 等 `save_render()` 再做 tone map, 已经没东西可救了.
+→ 症状: 大理石桌面 / 金属推车台面 **烤成一片死白**(它们正对吊灯, 高光超过 1.0).
+
+```python
+img = bpy.data.images.new("parlorBaked", size, size, float_buffer=True)   # ← 必须
+...
+scene.view_settings.view_transform = "AgX"
+img.save_render(path)      # 32-bit 存着 overshoot, 这一步才把它压回 JPEG
+```
+
+**烘焙上 Slurm GPU 节点**: `sbatch tools/bake.sbatch [size] [samples]` (默认 2048 / 128, 约 15 分钟).
+登录节点 CPU 跑 1024/16 要 **40 分钟** —— 太慢, 而且对共享节点不礼貌.
+(注意区分: 烘焙**要** GPU (Cycles 走 CUDA, 不需要 X); 截 WebGL 图**不要** GPU, 要的是 X server —— 见 §3.)
+
+### 🔴 烘焙之后的三个连锁反应
+
+1. **场景里一盏灯都没有了**. 全是 `MeshBasicMaterial` + 一张 lightmap. 移动物体**不会改变它的光照**;
+   新加的物体在重新烘焙前是"没有光"的.
+2. **hover 高亮不能再用 `emissive`** —— `MeshBasicMaterial` **没有** emissive 通道, 改了静默无效,
+   所有热点会悄悄不再发光. 改用 `color` (它会乘上 map). `Interactables.paint()` 两种材质都支持了.
+3. **UV 被 `smart_project` 全部重排** → box 的面不再有干净的 `[0,1]`.
+   所以任何要贴 CanvasTexture 的东西 (水牌 / 项目卡 / 霓虹的字 / Credits) 都**不能贴在原 mesh 上**,
+   必须在它前面**另起一个 PlaneGeometry**. 这也是为什么 `Content.ts` 全程在建 plane.
+
+### 🔴 霓虹: 辉光烘焙, 字不烘焙
+
+霓虹管在 Blender 里 emit 9.0, 墙上/天花板那圈粉光是**烤进去的 bounce**, 必须保留.
+但那么亮的管子在 8-bit JPEG 里**必然过曝成白色矩形** —— 店名会以"霓虹唯一不可能的颜色"呈现.
+→ **管子本体在 three 里给暗色背板 (`NEON_BOARD`), 字用透明 CanvasTexture 另贴一个 quad.**
+**Bounce from the bake, letters from here.**
+
 ### 元素映射 (已落地)
 
 | 物件 | mesh | 承载 | 现状 |
@@ -169,9 +222,9 @@ glTF 导出把 Blender 的 Z-up 转成 Y-up: **Blender `(x, y, z)` → three `(x
 | 茶壺 | `teapot` / `teapotLid` | Contact | ✅ 点了掀盖 + `mailto:` |
 | 靚湯 | `soupPotLid` | **Publications** | ✅ 现在空的, 写 "In preparation" (铁律 B ④) |
 | 報紙架 | `rackPaper0-2` | → 2D 站 | ✅ `window.open` |
-| 麻雀檯 | `mahjongTop` | Credits | ⬜ 只有热点, 还没内容 |
+| 麻雀檯 | `mahjongTop` | Credits | ✅ 台面上摊开一张 credits (credit Henry + Ramen). 有自己的机位, 俯视看 |
 | 蒸笼塔 | `steamer0-6` | `.sum(dim=-1)` 的梗 | ✅ 几何在, 还没写字 |
-| 霓虹 | `neonDimSum` / `neonSumDim` | 招牌 | ⚠️ 只是发光方块, **没有 bloom, 不像霓虹** |
+| 霓虹 | `neonDimSum` / `neonSumDim` | 招牌 | ✅ **點心** + **.sum(dim=-1)** 亮着, 辉光是烘焙的 |
 
 ### ★ 烘焙 (2026-07-12 完成) —— 场景里**一盏灯都没有**
 
