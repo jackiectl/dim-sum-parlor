@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import profile from '../data/profile.json';
 import {
     ArcadeIcon,
+    BriefcaseIcon,
     ComputerIcon,
     DocIcon,
     MailIcon,
@@ -29,6 +30,7 @@ type PageId =
     | 'home'
     | 'about'
     | 'research'
+    | 'experience'
     | 'publications'
     | 'timeline'
     | 'skills';
@@ -37,6 +39,7 @@ const PAGES: { id: PageId; label: string; zh: string }[] = [
     { id: 'home', label: 'Home', zh: '入座' },
     { id: 'about', label: 'About', zh: '關於' },
     { id: 'research', label: 'Research', zh: '蒸籠' },
+    { id: 'experience', label: 'Experience', zh: '學師' },
     { id: 'publications', label: 'Publications', zh: '靚湯' },
     { id: 'timeline', label: 'Timeline', zh: '茶歷' },
     { id: 'skills', label: 'Skills', zh: '手藝' },
@@ -93,6 +96,31 @@ const Research: React.FC = () => (
         <article className="pending">
             <h2>
                 <span className="tag">+</span> {profile.labels.research_more}
+            </h2>
+        </article>
+    </>
+);
+
+const Experience: React.FC = () => (
+    <>
+        <h1>Experience</h1>
+        <p className="lede">Industry work, kept separate from research.</p>
+        <hr />
+        {profile.experience.map((e) => (
+            <article key={e.id}>
+                <h2>
+                    <span className="tag">{e.id}</span> {e.role}
+                </h2>
+                <p className="org">
+                    {e.org} · {e.when}
+                </p>
+                <p className="hook">{e.hook}</p>
+                <p>{e.detail}</p>
+            </article>
+        ))}
+        <article className="pending">
+            <h2>
+                <span className="tag">+</span> {profile.labels.experience_more}
             </h2>
         </article>
     </>
@@ -178,6 +206,7 @@ export const Showcase: React.FC<{ initial?: PageId }> = ({
                 {page === 'home' && <Home go={setPage} />}
                 {page === 'about' && <About />}
                 {page === 'research' && <Research />}
+                {page === 'experience' && <Experience />}
                 {page === 'publications' && <Publications />}
                 {page === 'timeline' && <Timeline />}
                 {page === 'skills' && <Skills />}
@@ -314,6 +343,40 @@ export const Credits: React.FC = () => (
     </div>
 );
 
+/** First thing on the screen. A 3D room is a big ask — offer the plain door out. */
+export const Welcome: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+    const site = profile.links.find((l) => l.label === 'Website');
+    return (
+        <div className="page welcome">
+            <h1>一盅兩件 · Please be seated</h1>
+            <hr />
+            <p>
+                You are looking at a CRT, in a 3D room, in a browser. Everything
+                about {profile.identity.display} is in here — double-click the
+                icons, or hit <b>Start</b>.
+            </p>
+            <p className="lede">
+                <b>Not in the mood for a 3D website?</b> Completely fair. The
+                same content, as an ordinary page:
+            </p>
+            <p className="big-link">
+                <Out href={site ? site.url : 'https://jackiectl.github.io'}>
+                    → {(site ? site.url : 'https://jackiectl.github.io').replace(
+                        /^https?:\/\//,
+                        ''
+                    )}
+                </Out>
+            </p>
+            <div className="btn-row">
+                <Out href={site ? site.url : 'https://jackiectl.github.io'}>
+                    <button>Take me to the 2D site ↗</button>
+                </Out>
+                <button onClick={onClose}>Stay in the parlor</button>
+            </div>
+        </div>
+    );
+};
+
 export const Arcade: React.FC = () => (
     <div className="page pending-page">
         <h1>點心 Arcade</h1>
@@ -346,6 +409,15 @@ export const APPS: AppDef[] = [
         label: 'Showcase',
         icon: SteamerIcon,
         body: <Showcase />,
+        w: 1000,
+        h: 720,
+    },
+    {
+        id: 'experience',
+        title: 'Experience — 學師',
+        label: 'Experience',
+        icon: BriefcaseIcon,
+        body: <Showcase initial="experience" />,
         w: 1000,
         h: 720,
     },

@@ -59,9 +59,9 @@ button {
     flex-direction: column;
     flex-wrap: wrap;
     align-content: flex-start;
-    gap: 6px;
+    gap: 2px;
     height: calc(100% - 56px);
-    padding: 18px 12px;
+    padding: 12px 12px;
 }
 
 .icon {
@@ -70,7 +70,7 @@ button {
     align-items: center;
     gap: 6px;
     width: 128px;
-    padding: 10px 4px;
+    padding: 6px 4px;
     border: 2px dotted transparent;
     background: none;
     color: #fff;
@@ -317,6 +317,20 @@ article .hook {
     margin: 16px 0;
     color: var(--amber);
     font-size: 1.3em;
+}
+
+article .org {
+    margin-bottom: 0.3em;
+    color: var(--ink-soft);
+}
+
+.welcome .big-link {
+    margin: 18px 0 4px;
+    font-size: 1.15em;
+}
+
+.welcome .big-link a {
+    font-weight: bold;
 }
 
 .row {

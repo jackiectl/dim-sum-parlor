@@ -85,9 +85,11 @@ const sources: Resource[] = [
         path: 'audio/startup/startup.mp3',
     },
     {
-        name: 'office',
+        // Upstream looped an office room-tone bed here — fan hum, HVAC, noise by
+        // design. Replaced with a written loop (see tools/make_music.py).
+        name: 'music',
         type: 'audio',
-        path: 'audio/atmosphere/office.mp3',
+        path: 'audio/atmosphere/parlor.mp3',
     },
     {
         name: 'ccType',
