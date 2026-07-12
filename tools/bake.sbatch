@@ -13,8 +13,11 @@
 # iterate on, and rude to the shared node.
 
 #SBATCH --job-name=parlor-bake
-#SBATCH --account=engin1
-#SBATCH --partition=spgpu
+# Neda's account by default (user's call, 2026-07-12): it reaches BOTH A40
+# (spgpu) and L40S (spgpu2) — engin1 turned out to be the restricted one, it
+# cannot submit to spgpu2 at all. L40S first: newer card, shorter queue.
+#SBATCH --account=nmasoud_owned1
+#SBATCH --partition=spgpu2
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G

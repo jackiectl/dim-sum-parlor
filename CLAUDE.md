@@ -244,7 +244,11 @@ sbatch tools/bake.sbatch 4096 256 # 更狠的
 - **烘焙**: Cycles 走 **OptiX/CUDA**, **完全不需要 display**, headless 计算节点直接跑.
   - 登录节点 CPU: 1024px / 16 spp → **40 分钟** (还占满 CPU, 不礼貌)
   - A40 (OptiX): 2048px / 128 spp → **12 分 34 秒** (~32 倍的活, 1/3 的时间)
-- account 用 `engin1`, partition `spgpu` (a40). `nmasoud_owned1` 的 `arph` 分区**没有 GPU**.
+- 🔴 **GPU 账号 (2026-07-12 实测修正, 旧记录是错的)**: `nmasoud_owned1` **能**提交到
+  `spgpu` (A40) 和 `spgpu2` (L40S) —— "Neda 组没 GPU" 只对它自家 `arph` 分区成立,
+  公共 GPU 分区照用. 反而 **engin1 不能用 spgpu2** (Invalid account/partition).
+  drjieliu99 还能用 `gpu-rtx6000` (Blackwell 6000). **默认: nmasoud_owned1 + spgpu2**
+  (L40S 新, 队短; A40 队常排到第二天), bake.sbatch 已改.
 
 🔴 **不 join mesh.** Ramen 烤成 `ramenShopJoined` (1 mesh / 1 atlas / 1 draw call), 但我们
 **按名字找 mesh** (`cartBasketLid0` / `teapotLid` / `soupPotLid`), **join 会把名字全抹掉, 热点静默失效**.
@@ -406,10 +410,55 @@ Ramen-Shop-main/ 被用户放进了本文件夹 —— **已加 .gitignore (铁�
 4. `#ui` 全屏 div 会吃掉 canvas 的拖拽; LoadingScreen 的 start 已把它设为 pointer-events:none,
    新加的可点 UI (back 按钮/sheet) 各自 `pointer-events:auto`. `#webgl` 改为 auto (index.html).
 5. 两个 GPU bake 都在 engin1/spgpu (A40): 2048px/160spp + 176 mesh ≈ **22 分钟**.
-   nmasoud_owned1 的分区没有 GPU (用户问过 "扔到 neda?" —— 不行, arph 无 GPU 节点).
+   ~~nmasoud_owned1 没 GPU~~ ← **这句当天晚上就被实测推翻了**, 见 §6 上方的
+   "GPU 账号 (2026-07-12 实测修正)": nmasoud_owned1 能用 spgpu + spgpu2,
+   engin1 反而不能用 spgpu2. 以后默认 nmasoud_owned1 + spgpu2 (L40S).
 
 **验证工具**: `tools/probe-interactions.js` —— puppeteer 驱动真实事件流:
 drag 环绕 → 点笼开 sheet → Esc×2 退出链 → 蒸笼塌缩, 全程收集 console error.
+
+### ★ 第三人称包仔 + 360° + 开局引导 (2026-07-12 晚, 用户点名对齐 messenger.abeto.co)
+
+**学习来源**: 直接抓了 messenger.abeto.co 的 App3D bundle (1.9MB) 逐段精读
+(用户建议的 clone-any-website-skill 对 three.js 站无效 —— DOM 里只有空 canvas,
+读 bundle 才是对的). 配方: 按键→归一化意图向量→按相机方位角旋转→速度用
+**FPS 无关 lerp** 追赶 (`1-pow(1-k, dt*60)`)→身体最短角转向; follow 相机 =
+绕角色头顶球坐标, 旋转/半径/目标三路分别平滑.
+
+**落地 (全自写, `Character.ts` + Camera 改造):**
+- **包仔 mascot**: 全部 three 图元 (压扁球+顶褶+眼睛+腮红+半球脚), 材质
+  **MeshMatcapMaterial + canvas 手绘 matcap** —— 烘焙场景没有灯, 动态物体必须
+  自带光照, matcap 是 Ramen 给转盘用的同一招. 脚下贴 blob shadow 圆片.
+  跑步动画全程序化 (跳跃 |sin|, 双脚交替, 前倾, idle 呼吸缩放).
+- **大堂 = follow 模式**: OrbitControls target 每帧跟角色头 (target 和相机同
+  delta 平移 → 走路不改变环绕角, 拖拽管角度, 键盘管位置). az 无限 = 360°;
+  极角绝对 clamp [0.85, 1.55]; 滚轮 900-4600mm. 相机位置每帧 clamp 进房间盒
+  (`WALLS`), 360° 转到墙边 = 半径缩短而不是穿墙.
+- **碰撞**: 圆 vs AABB(柜台/麻雀/报架/推车) + 圆(两张圆桌), 两轮迭代解穿透.
+  🔴 出生点要避开家具的碰撞余量 —— 第一版出生在大桌 clearance 里, 第一帧就被
+  推歪. 现 (-300, 0, -1100).
+- **zone FOV**: 大堂 58° / 阅读区 48°, update 里缓动.
+- **开局引导** (`ParlorUI.Onboarding`): step0 "This is a 3D website" + 2D 站
+  出口链接; step1 操作表 + 楼面对照表 (EN 为主 + 繁中). `?autostart` 跳过
+  (截图 rig 用); 右下 "?" 随时重开.
+  🔴 **坑: 它挂载的前提就是 loadingScreenDone 已发生**, 在 useEffect 里再订阅
+  该事件 = 永远等不到. 挂载即显示.
+
+**又修掉的两个画质真凶 (用户抱怨"八九十年代电视机"的来源):**
+1. 🔴 **EffectComposer 不继承 renderer 的 pixelRatio** —— render target 一直是
+   CSS 像素尺寸, 高 DPI 屏上全场景**半分辨率渲染再拉伸**. `setPixelRatio` 两个
+   composer 都要设 (创建时 + resize), SMAAPass 构造参数也要乘 ratio.
+2. 🔴 **Henry 的 CRT 噪点 overlay** (第二个 WebGLRenderer, soft-light 混合动态
+   噪声) 一直叠在每一帧上 —— 对显示器站是风味, 对茶楼是"坏电视". 已整体拆除.
+
+**其他坑:**
+- 卡片 quad 必须 **FrontSide** —— 360° 相机绕到推车背面, DoubleSide = 镜像文字.
+- matcap 脸部件坐标要落在**压扁椭球面上** (椭球方程验证), 半埋的眼睛看着像鼻孔.
+- `pkill -f "webpack.*8098"` 会连自己的 bash 一起杀 (命令串就含该模式), 且 shell
+  重置后 cwd 回父目录 —— npx 在父目录找不到 node_modules 会试图联网装 webpack.
+- headless 里位移/动画都按 1fps 慢放 (dt clamp 66ms), **不是 bug**; probe 判定
+  一律轮询, 不用固定 sleep.
+- 烘焙升 4096/192: A40 上 ~45-60 分钟.
 
 ### ⬜ 下一步
 
