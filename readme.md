@@ -1,29 +1,48 @@
-# henryheffernan.com
+# Dim Sum Parlor · `x.sum(dim=-1)`
 
-This is one of two repositories created for my portfolio website <a href="https://henryheffernan.com/"><samp>henryheffernan.com</samp></a>. If you are looking for the 2D OS repository you can find it <a href="https://github.com/henryjeff/portfolio-inner-site"><samp>here</samp></a>! Thanks for taking the time to check this out. If you have any questions of comments, feel free to shoot me an email at <samp><a href="mailto:henryheffernan@gmail.com">henryheffernan@gmail.com</a></samp> or you can DM me on twitter <a href="https://twitter.com/henryheffernan"><samp>@henryheffernan</samp></a>.
+The 3D portfolio of **Tianlang (Jackie) Chen** — Data Science @ University of Michigan.
+2D companion site: [jackiectl.github.io](https://jackiectl.github.io).
 
-<br>
+> `dim` = dimension, `sum` = reduce. Dim Sum = 點心 = summing along a dimension.
+> A stack of steamer baskets, reduced over the last axis, is one person.
 
-To setup a dev environment:
+## Credit
+
+The 3D scene, the camera work and the CSS3D-on-a-CRT trick come from
+**[henryjeff/portfolio-website](https://github.com/henryjeff/portfolio-website)** by
+**Henry Heffernan**, used under the MIT License — see [LICENSE.md](LICENSE.md), which keeps
+his copyright notice. The engine skeleton underneath is Bruno Simon's
+[Three.js Journey](https://threejs-journey.com/) course template.
+
+What is **not** his: everything on the monitor. `os.henryheffernan.com` is served from a
+separate repository that carries no license, so this project ships its own — **DSP-OS**, in
+[`src/inner/`](src/inner/), written from scratch and rendered from the same `profile.json`
+that feeds the CV, the GitHub profile README and the 2D site.
+
+## Content is data, never assets
+
+Every project, timeline entry, skill and link on the CRT comes from
+[`src/data/profile.json`](src/data/profile.json). Adding a project means adding one JSON
+object — no code changes, no new textures, no model edits. Sections render as
+`items.map(...)`, never as a fixed number of slots, and each list ends with an explicit
+*敬請期待 · To be continued* placeholder, so the room reads as having room.
+
+`profile.json` is a copy of the single source of truth kept alongside the other sites.
+Refresh it with:
 
 ```bash
-# Clone the repository
-
-# Install dependencies 
-npm i
-
-# Run the local dev server
-npm run dev
+npm run sync-profile
 ```
 
-To serve a production build:
+## Develop
 
 ```bash
-# Install dependencies if not already done - 'npi i'
-
-# Build for production
-npm run build
-
-# Serve the build using express
-npm start
+npm install
+npm run dev     # http://localhost:8080      — the parlor
+                # http://localhost:8080/os/  — DSP-OS on its own, handy for styling
+npm run build   # static bundle in public/
 ```
+
+`public/` is a plain static directory: the parlor at `/`, DSP-OS at `/os/` — one deploy, one
+origin. Same-origin matters: the CRT's camera hand-off works by having the iframe
+`postMessage` the cursor back out to the shell, which a cross-origin page cannot do.

@@ -1,6 +1,7 @@
 {
     "compilerOptions": {
         "target": "ES6",
+        "lib": ["ES2020", "DOM", "DOM.Iterable"],
         "moduleResolution": "node",
         "strict": true,
         "paths": {
@@ -9,6 +10,10 @@
         "strictPropertyInitialization": false,
         "allowSyntheticDefaultImports": true,
         "jsx": "react",
+        // This is browser code, and TS 4.6 cannot even parse a 2026-era
+        // @types/node. Keep the ambient node typings out of the program.
+        "types": [],
+        "skipLibCheck": true,
     },
     
     "include": ["Application/*", "./*"],

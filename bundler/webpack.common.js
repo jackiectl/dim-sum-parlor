@@ -4,10 +4,17 @@ const MiniCSSExtractPlugin = require('mini-css-extract-plugin');
 const path = require('path');
 
 module.exports = {
-    entry: path.resolve(__dirname, '../src/script.ts'),
+    entry: {
+        // The 3D parlor.
+        main: path.resolve(__dirname, '../src/script.ts'),
+        // DSP-OS, served at /os/ and iframed onto the CRT by MonitorScreen.ts.
+        // Same origin as the shell, so the postMessage bridge and the camera
+        // hand-off keep working.
+        inner: path.resolve(__dirname, '../src/inner/inner.tsx'),
+    },
     output: {
         hashFunction: 'xxhash64',
-        filename: 'bundle.[contenthash].js',
+        filename: '[name].bundle.[contenthash].js',
         path: path.resolve(__dirname, '../public'),
     },
     devtool: 'source-map',
@@ -17,9 +24,16 @@ module.exports = {
         }),
         new HtmlWebpackPlugin({
             template: path.resolve(__dirname, '../src/index.html'),
+            chunks: ['main'],
             minify: true,
         }),
-        new MiniCSSExtractPlugin(),
+        new HtmlWebpackPlugin({
+            template: path.resolve(__dirname, '../src/inner/index.html'),
+            filename: 'os/index.html',
+            chunks: ['inner'],
+            minify: true,
+        }),
+        new MiniCSSExtractPlugin({ filename: '[name].[contenthash].css' }),
     ],
     resolve: {
         alias: {

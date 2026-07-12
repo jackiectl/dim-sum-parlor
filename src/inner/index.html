@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DSP-OS</title>
+
+  <!-- Links clicked inside the CRT must escape the iframe, not navigate it. -->
+  <base target="_parent">
+</head>
+
+<body>
+  <div id="dsp-root"></div>
+
+  <!--
+    Bridge to the 3D shell. Events raised inside an iframe never reach the parent
+    document, so the parent camera cannot see the cursor entering the screen unless
+    we relay them. Message shape is dictated by MonitorScreen.ts in the parent.
+  -->
+  <script>
+    window.onload = function () {
+      var send = function (payload) {
+        if (window.parent !== window) window.parent.postMessage(payload, '*');
+      };
+      addEventListener('mousemove', function (e) {
+        send({ type: 'mousemove', clientX: e.clientX, clientY: e.clientY });
+      });
+      addEventListener('mousedown', function () { send({ type: 'mousedown' }); });
+      addEventListener('mouseup', function () { send({ type: 'mouseup' }); });
+      addEventListener('keydown', function (e) { send({ type: 'keydown', key: e.key }); });
+      addEventListener('keyup', function (e) { send({ type: 'keyup', key: e.key }); });
+    };
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,270 @@
+/* DSP-OS — the page rendered inside the CRT. Sized for the 1280x1024 screen
+   plane in MonitorScreen.ts; everything scales from the root font size. */
+
+:root {
+    --bg: #0f2220;
+    --panel: #16302c;
+    --phosphor: #6ee7b7;
+    --phosphor-dim: #3f8a70;
+    --amber: #f0b840;
+    --paper: #d8f5e8;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--paper);
+    font-family: 'Courier New', 'DejaVu Sans Mono', monospace;
+    font-size: 19px;
+    line-height: 1.5;
+    overflow: hidden;
+    /* The CRT already applies its own scanlines/curvature in the 3D layer. */
+    -webkit-font-smoothing: none;
+}
+
+#dsp-root {
+    height: 100%;
+}
+
+.crt {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 18px 22px;
+}
+
+/* ---- chrome ---- */
+
+header {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--phosphor-dim);
+    color: var(--phosphor);
+}
+
+header .brand {
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+header .meme {
+    color: var(--amber);
+}
+
+header .ver {
+    margin-left: auto;
+    color: var(--phosphor-dim);
+}
+
+footer {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 2px solid var(--phosphor-dim);
+    color: var(--phosphor-dim);
+}
+
+.caret {
+    display: inline-block;
+    width: 0.6em;
+    height: 1em;
+    background: var(--phosphor);
+    vertical-align: text-bottom;
+    animation: blink 1.1s step-end infinite;
+}
+
+@keyframes blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+/* ---- layout ---- */
+
+.main {
+    display: flex;
+    flex: 1;
+    gap: 22px;
+    min-height: 0;
+    padding: 16px 0;
+}
+
+nav {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 220px;
+    gap: 4px;
+}
+
+nav button {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 7px 10px;
+    border: none;
+    background: none;
+    color: var(--paper);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+nav button:hover {
+    background: var(--panel);
+}
+
+nav button.active {
+    background: var(--phosphor);
+    color: var(--bg);
+}
+
+nav button .key {
+    color: var(--amber);
+}
+
+nav button.active .key,
+nav button.active .zh {
+    color: var(--bg);
+}
+
+nav button .label {
+    flex: 1;
+}
+
+nav button .zh {
+    color: var(--phosphor-dim);
+    font-size: 0.85em;
+}
+
+.nav-hint {
+    margin-top: auto;
+    color: var(--phosphor-dim);
+    font-size: 0.8em;
+}
+
+.content {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding-right: 12px;
+    animation: fade 0.18s ease-out;
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+}
+
+.content::-webkit-scrollbar {
+    width: 10px;
+}
+
+.content::-webkit-scrollbar-thumb {
+    background: var(--phosphor-dim);
+}
+
+/* ---- content ---- */
+
+h2 {
+    color: var(--phosphor);
+    font-size: 1.5em;
+}
+
+h3 {
+    color: var(--phosphor);
+    font-size: 1em;
+    font-weight: bold;
+}
+
+p {
+    margin-bottom: 0.7em;
+}
+
+.typed {
+    color: var(--phosphor-dim);
+    margin-bottom: 1em;
+}
+
+.typed b {
+    color: var(--amber);
+}
+
+.subtitle {
+    color: var(--phosphor-dim);
+}
+
+.dim {
+    color: var(--phosphor-dim);
+}
+
+.rule {
+    height: 1px;
+    margin: 12px 0 18px;
+    background: var(--phosphor-dim);
+}
+
+.entry {
+    margin-bottom: 22px;
+    padding-left: 12px;
+    border-left: 3px solid var(--phosphor-dim);
+}
+
+.entry .hook {
+    color: var(--amber);
+    margin-bottom: 0.4em;
+}
+
+.pending {
+    border-left-style: dashed;
+    border-left-color: var(--amber);
+    color: var(--phosphor-dim);
+}
+
+.pending h3 {
+    color: var(--amber);
+}
+
+.row {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 14px;
+}
+
+.row .when {
+    flex: 0 0 170px;
+    color: var(--amber);
+}
+
+.row .what {
+    flex: 1;
+}
+
+.row .detail {
+    display: block;
+    color: var(--phosphor-dim);
+}
+
+.prompt .sigil {
+    color: var(--amber);
+}
+
+a {
+    color: var(--phosphor);
+    text-decoration: underline;
+}
+
+a:hover {
+    background: var(--phosphor);
+    color: var(--bg);
+    text-decoration: none;
+}
