@@ -86,7 +86,7 @@ export class AmbienceAudio extends AudioSource {
             // The boot chime landed 7 dB over the loop, and 17 dB over it once you
             // leaned into the monitor — loud, then gone. Both now meet at the
             // midpoint of where they were (-32 dBFS as heard); the gains are solved
-            // from the files' own rms, not guessed.
+            // from each file's own rms, not guessed.
             this.manager.playAudio('startup', {
                 volume: 0.27,
                 randDetuneScale: 0,

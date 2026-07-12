@@ -192,6 +192,14 @@ export default class Content {
         if (this.rolling || this.pages.length < 2) return;
         this.rolling = true;
 
+        // The cart leaving, and the next one being set down in front of you.
+        const audio = this.application.world?.audioManager;
+        audio?.playAudio('mouseUp', { volume: 0.4, randDetuneScale: 0.1 });
+        window.setTimeout(
+            () => audio?.playAudio('mouseDown', { volume: 0.35, randDetuneScale: 0.1 }),
+            980
+        );
+
         const cart = this.parlor.model.getObjectByName('cart');
         const movers = [cart, ...this.lidLabels].filter(Boolean) as THREE.Object3D[];
         const homes = movers.map((m) => m.position.x);

@@ -114,7 +114,10 @@ export default class Interactables {
             if (Math.hypot(dx, dy) > DRAG_SLOP_PX) return; // an orbit drag, not a click
 
             const hit = this.pick(e.clientX, e.clientY);
-            if (hit) hit.onClick();
+            if (hit) {
+                this.click();
+                hit.onClick();
+            }
         });
 
         window.addEventListener('pointermove', (e) => {
@@ -126,6 +129,19 @@ export default class Interactables {
             this.labelEl.style.left = `${e.clientX}px`;
             this.labelEl.style.top = `${e.clientY}px`;
         });
+    }
+
+    /**
+     * The sound of picking something up.
+     *
+     * Same click the monitor branch uses — the parlor is a different room, not a
+     * different record. A touch of detune so a burst of clicks (paging through
+     * carts) does not sound like a machine gun.
+     */
+    click() {
+        const audio = this.application.world?.audioManager;
+        if (!audio) return;
+        audio.playAudio('mouseDown', { volume: 0.55, randDetuneScale: 0.08 });
     }
 
     /** The hotspot under the given screen point, if anything is in front of it. */
