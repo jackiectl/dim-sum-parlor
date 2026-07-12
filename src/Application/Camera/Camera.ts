@@ -8,12 +8,11 @@ import Renderer from '../Renderer';
 import Resources from '../Utils/Resources';
 import UIEventBus from '../UI/EventBus';
 import Time from '../Utils/Time';
-import BezierEasing from 'bezier-easing';
 import {
     CameraKeyframeInstance,
-    ParallaxKeyframe,
     LoadingKeyframe,
     StaticKeyframe,
+    keys,
 } from './CameraKeyframes';
 
 /**
@@ -37,6 +36,33 @@ const DESIGN_ASPECT = 16 / 9;
 const DESIGN_FOV = 48;
 /** Past this the lens stops being wide and starts being a fisheye. */
 const MAX_FOV = 78;
+
+/**
+ * How far a zone lets you drag away from its parked shot.
+ *
+ * This is the shop-we-studied's camera model: OrbitControls is always live, and
+ * each zone only decides HOW live. `az` and `pol` are ± radians around the parked
+ * azimuth/polar angle; distances are absolute millimetres from the zone's focal
+ * point. Out in the hall you can swing most of the way around the room; parked in
+ * front of something you are meant to read, the leash is short so the text never
+ * leaves the frame. There is no zone where dragging does nothing — a camera that
+ * ignores the mouse reads as a broken page.
+ */
+type OrbitZone = { az: number; pol: number; minDist: number; maxDist: number };
+
+const ORBIT: { [key in CameraKey]?: OrbitZone } = {
+    hall: { az: 0.95, pol: 0.24, minDist: 1400, maxDist: 3000 },
+    table: { az: 0.4, pol: 0.2, minDist: 900, maxDist: 2300 },
+    counter: { az: 0.38, pol: 0.18, minDist: 1100, maxDist: 2700 },
+    cart: { az: 0.24, pol: 0.16, minDist: 800, maxDist: 2000 },
+    menu: { az: 0.2, pol: 0.15, minDist: 1300, maxDist: 2500 },
+    mahjong: { az: 0.3, pol: 0.18, minDist: 900, maxDist: 2000 },
+    orbitControlsStart: { az: Infinity, pol: 0.6, minDist: 1500, maxDist: 9000 },
+};
+
+/** Keep the camera off the floor and out of the ceiling in every zone. */
+const POLAR_FLOOR = 0.55; // radians from straight up
+const POLAR_CEIL = 1.72;
 
 export default class Camera extends EventEmitter {
     application: Application;
@@ -71,16 +97,14 @@ export default class Camera extends EventEmitter {
 
         this.freeCam = false;
 
-        // Out in the room the camera can sway freely; parked in front of something
-        // you are meant to read, it holds nearly still.
         this.keyframes = {
             loading: new LoadingKeyframe(),
-            hall: new ParallaxKeyframe(CameraKey.HALL, 1.0),
-            table: new ParallaxKeyframe(CameraKey.TABLE, 0.7),
-            counter: new ParallaxKeyframe(CameraKey.COUNTER, 0.5),
-            cart: new ParallaxKeyframe(CameraKey.CART, 0.25),
-            menu: new ParallaxKeyframe(CameraKey.MENU, 0.25),
-            mahjong: new ParallaxKeyframe(CameraKey.MAHJONG, 0.3),
+            hall: new StaticKeyframe(CameraKey.HALL),
+            table: new StaticKeyframe(CameraKey.TABLE),
+            counter: new StaticKeyframe(CameraKey.COUNTER),
+            cart: new StaticKeyframe(CameraKey.CART),
+            menu: new StaticKeyframe(CameraKey.MENU),
+            mahjong: new StaticKeyframe(CameraKey.MAHJONG),
             orbitControlsStart: new StaticKeyframe(CameraKey.ORBIT_CONTROLS_START),
         };
 
@@ -107,14 +131,21 @@ export default class Camera extends EventEmitter {
         this.currentKeyframe = undefined;
         this.targetKeyframe = key;
 
+        // The flight is hand-animated, so the controls let go of the camera. They
+        // pick it up again at the far end, parked on the zone's keyframe.
+        if (this.orbitControls) this.orbitControls.enabled = false;
+
+        // The UI shows the way back out whenever we are anywhere but the hall.
+        UIEventBus.dispatch('cameraZone', key);
+
         const keyframe = this.keyframes[key];
 
         const posTween = new TWEEN.Tween(this.position)
             .to(keyframe.position, duration)
             .easing(easing || TWEEN.Easing.Quintic.InOut)
             .onComplete(() => {
-                this.currentKeyframe = key;
                 this.targetKeyframe = undefined;
+                this.park(key);
                 if (callback) callback();
             });
 
@@ -124,6 +155,53 @@ export default class Camera extends EventEmitter {
 
         posTween.start();
         focTween.start();
+    }
+
+    /**
+     * Hand the parked camera to OrbitControls, on this zone's leash.
+     *
+     * The clamps are computed from wherever the shot actually parked, not from
+     * constants: the azimuth window is ±zone.az around the parked azimuth, which
+     * is what lets one table describe zones that face four different walls.
+     * OrbitControls (r125+) accepts a window that crosses the ±π seam, which
+     * matters because most of this room's shots look toward +Z — dead on it.
+     */
+    park(key: CameraKey) {
+        this.currentKeyframe = key;
+        if (key === CameraKey.LOADING || !this.orbitControls) return;
+
+        const zone = ORBIT[key];
+        if (!zone) return;
+
+        const keyframe = this.keyframes[key];
+        this.orbitControls.target.copy(keyframe.focalPoint);
+        this.instance.position.copy(keyframe.position);
+
+        const offset = new THREE.Vector3().subVectors(
+            keyframe.position,
+            keyframe.focalPoint
+        );
+        const spherical = new THREE.Spherical().setFromVector3(offset);
+
+        this.orbitControls.minAzimuthAngle = isFinite(zone.az)
+            ? spherical.theta - zone.az
+            : -Infinity;
+        this.orbitControls.maxAzimuthAngle = isFinite(zone.az)
+            ? spherical.theta + zone.az
+            : Infinity;
+        this.orbitControls.minPolarAngle = Math.max(
+            POLAR_FLOOR,
+            spherical.phi - zone.pol
+        );
+        this.orbitControls.maxPolarAngle = Math.min(
+            POLAR_CEIL,
+            spherical.phi + zone.pol
+        );
+        this.orbitControls.minDistance = zone.minDist;
+        this.orbitControls.maxDistance = zone.maxDist;
+
+        this.orbitControls.enabled = true;
+        this.orbitControls.update();
     }
 
     setInstance() {
@@ -176,34 +254,19 @@ export default class Camera extends EventEmitter {
         this.instance.updateProjectionMatrix();
     }
 
+    /** Free cam is just the longest leash: the whole room, from outside it. */
     setFreeCamListeners() {
         UIEventBus.on('freeCamToggle', (toggle: boolean) => {
-            // if (toggle === this.freeCam) return;
             if (toggle) {
-                this.transition(
-                    CameraKey.ORBIT_CONTROLS_START,
-                    750,
-                    BezierEasing(0.13, 0.99, 0, 1),
-                    () => {
-                        this.instance.position.copy(
-                            this.keyframes.orbitControlsStart.position
-                        );
-
-                        this.orbitControls.update();
-                        this.freeCam = true;
-                    }
-                );
-                // @ts-ignore
-                document.getElementById('webgl').style.pointerEvents = 'auto';
+                this.freeCam = true;
+                this.transition(CameraKey.ORBIT_CONTROLS_START, 750);
             } else {
                 this.freeCam = false;
                 this.transition(
                     CameraKey.HALL,
-                    4000,
+                    2000,
                     TWEEN.Easing.Exponential.Out
                 );
-                // @ts-ignore
-                document.getElementById('webgl').style.pointerEvents = 'none';
             }
         });
     }
@@ -225,46 +288,46 @@ export default class Camera extends EventEmitter {
             this.renderer.instance.domElement
         );
 
-        const { x, y, z } = this.keyframes.orbitControlsStart.focalPoint;
-        this.orbitControls.target.set(x, y, z);
-
         this.orbitControls.enablePan = false;
         this.orbitControls.enableDamping = true;
-        this.orbitControls.object.position.copy(
-            this.keyframes.orbitControlsStart.position
-        );
-        this.orbitControls.dampingFactor = 0.05;
-        this.orbitControls.maxPolarAngle = Math.PI / 2;
-        // The parlor is 6.6 x 5.6 m. Upstream's limits were sized for a room an
-        // order of magnitude bigger and would park free-cam outside the walls.
-        this.orbitControls.minDistance = 1500;
-        this.orbitControls.maxDistance = 9000;
+        this.orbitControls.dampingFactor = 0.06;
+        // Slow hands. The room is 6.6 m wide and the leashes are short; at the
+        // default speed a flick of the wrist uses the whole window and the motion
+        // reads as nervous rather than deliberate.
+        this.orbitControls.rotateSpeed = 0.45;
+        this.orbitControls.zoomSpeed = 0.6;
 
-        this.orbitControls.update();
+        // Parked nowhere yet — the loading keyframe drives until entry.
+        this.orbitControls.enabled = false;
     }
 
     update() {
         TWEEN.update();
 
-        if (this.freeCam && this.orbitControls) {
-            this.position.copy(this.orbitControls.object.position);
-            this.focalPoint.copy(this.orbitControls.target);
-            this.orbitControls.update();
+        if (this.targetKeyframe) {
+            // Mid-flight: the tweens own the camera.
+            this.instance.position.copy(this.position);
+            this.instance.lookAt(this.focalPoint);
             return;
         }
 
-        for (const key in this.keyframes) {
-            const _key = key as CameraKey;
-            this.keyframes[_key].update();
-        }
-
-        if (this.currentKeyframe) {
-            const keyframe = this.keyframes[this.currentKeyframe];
+        if (this.currentKeyframe === CameraKey.LOADING) {
+            const keyframe = this.keyframes.loading;
+            keyframe.update();
             this.position.copy(keyframe.position);
             this.focalPoint.copy(keyframe.focalPoint);
+            this.instance.position.copy(this.position);
+            this.instance.lookAt(this.focalPoint);
+            return;
         }
 
-        this.instance.position.copy(this.position);
-        this.instance.lookAt(this.focalPoint);
+        if (this.orbitControls && this.orbitControls.enabled) {
+            // Parked: the guest owns the camera, on this zone's leash. Keep
+            // position/focalPoint synced so the next transition starts from
+            // wherever they dragged to, not from the zone's official spot.
+            this.orbitControls.update();
+            this.position.copy(this.instance.position);
+            this.focalPoint.copy(this.orbitControls.target);
+        }
     }
 }

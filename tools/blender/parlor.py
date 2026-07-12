@@ -84,14 +84,31 @@ LAYOUT = {
     "neon": [
         # 點心 — the shop sign, and the first thing through the door.
         {"name": "neonDimSum", "pos": (0.0, -2.73, 2.74), "w": 1.4, "h": 0.40,
-         "mat": "neonPink", "emit": 9.0},
+         "mat": "neonPink", "emit": 14.0},
         # .sum(dim=-1) — the punchline, in a cooler colour and deliberately dimmer,
         # so it reads as a footnote under the sign rather than competing with it.
         {"name": "neonSumDim", "pos": (0.0, -2.73, 2.40), "w": 1.1, "h": 0.14,
-         "mat": "neonJade", "emit": 5.0},
+         "mat": "neonJade", "emit": 8.0},
         # 飲茶 — side wall.
         {"name": "neonYumCha", "pos": (3.26, 1.0, 2.20), "w": 0.85, "h": 0.28,
-         "rot": (0, 0, math.radians(90)), "mat": "neonJade", "emit": 7.0},
+         "rot": (0, 0, math.radians(90)), "mat": "neonJade", "emit": 10.0},
+        # 一盅兩件 — over the door, so turning back toward the exit is not a void.
+        {"name": "neonYatJung", "pos": (0.0, 2.77, 2.55), "w": 1.5, "h": 0.22,
+         "mat": "neonViolet", "emit": 8.0},
+    ],
+    # Bare tubes, no lettering. These are what turn "a room with signs in it" into
+    # a neon interior: coloured light lands on the things you actually look at —
+    # the counter front, the crockery — not just on the walls behind the signs.
+    # No text quad in three; they render as flat colour there (see Parlor.ts).
+    "strips": [
+        # Cyan kick under the counter lip, the full width of the bar.
+        {"name": "neonStripCounter", "pos": (0.0, -1.90, 0.99), "w": 4.4,
+         "h": 0.02, "mat": "neonCyan", "emit": 8.0, "boost": 2.0},
+        # A pink wash under each crockery shelf, lighting the cups from above.
+        {"name": "neonStripShelf0", "pos": (0.0, -2.60, 1.29), "w": 4.3,
+         "h": 0.012, "mat": "neonPink", "emit": 4.5, "boost": 2.0},
+        {"name": "neonStripShelf1", "pos": (0.0, -2.60, 1.65), "w": 4.3,
+         "h": 0.012, "mat": "neonPink", "emit": 4.5, "boost": 2.0},
     ],
 }
 
@@ -103,10 +120,12 @@ LAYOUT = {
 # shadow and that is the point: it is what makes the brass and the porcelain and
 # the neon read at all.
 PALETTE = {
-    # Shell
-    "wall": ((0.58, 0.50, 0.38), 0.90, 0.0),      # warm nicotine cream
-    "ceiling": ((0.52, 0.48, 0.42), 0.95, 0.0),
-    "floor": ((0.20, 0.23, 0.21), 0.55, 0.0),     # dark green terrazzo
+    # Shell. Night mode: the walls went from nicotine cream to a dark green-grey
+    # plaster, because neon only reads against dark — a pink wash on a cream wall
+    # is a tint, on a near-black wall it is LIGHT. Kowloon at 1am, not a showroom.
+    "wall": ((0.10, 0.12, 0.115), 0.85, 0.0),     # dark tenement plaster
+    "ceiling": ((0.050, 0.055, 0.060), 0.95, 0.0),
+    "floor": ((0.20, 0.23, 0.21), 0.30, 0.0),     # dark green terrazzo, mopped wet
     # Timber — the parlor's dominant material
     "wood": ((0.20, 0.09, 0.06), 0.60, 0.0),      # rosewood / 酸枝
     "woodLight": ((0.46, 0.28, 0.15), 0.70, 0.0), # cart, stools — a lighter teak
@@ -130,6 +149,8 @@ PALETTE = {
     # Neon. Emission is set per-sign at build time, not here.
     "neonPink": ((1.00, 0.28, 0.55), 0.50, 0.0),
     "neonJade": ((0.30, 1.00, 0.78), 0.50, 0.0),
+    "neonCyan": ((0.20, 0.85, 1.00), 0.50, 0.0),
+    "neonViolet": ((0.72, 0.40, 1.00), 0.50, 0.0),
 }
 
 
@@ -329,20 +350,25 @@ def surf_wall(nt, bsdf, rgb, rough):
     the damp got in, a grime line climbing out of the floor, and a fine tooth that
     catches the pendant lamps at a grazing angle.
     """
+    # The stops scale off rgb rather than being absolute paint chips: absolute
+    # stops tuned for a cream wall are four times brighter than a night wall's
+    # base, and the blotches come out as camouflage instead of damp.
     blotch = noise(nt, coords(nt), scale=1.7, detail=8, rough=0.62)
     face = ramp(nt, blotch, [
-        (0.28, (0.44, 0.36, 0.26)),   # damp — browner and darker
+        (0.28, tuple(c * 0.62 for c in rgb)),   # damp — darker
         (0.52, rgb),
-        (0.76, (0.67, 0.60, 0.47)),   # scrubbed back to something like clean
+        (0.76, tuple(min(1.0, c * 1.45) for c in rgb)),  # scrubbed back cleaner
     ])
 
     # Gravity and smoke. Dirt climbs off the floor and gives up by knee height;
     # the ceiling gets its own stain, from forty years of the kitchen.
+    # Gentler than the daylight version: multiplying an already-dark wall by a
+    # strong grime stop crushed knee height to pure black at night.
     dirt = ramp(nt, height(nt), [
-        (0.000, (0.50, 0.45, 0.38)),
+        (0.000, (0.72, 0.70, 0.64)),
         (0.150, (1.00, 1.00, 1.00)),  # ~0.5m up, clean
         (0.820, (1.00, 1.00, 1.00)),
-        (1.000, (0.78, 0.73, 0.63)),  # the ceiling line, smoked
+        (1.000, (0.84, 0.80, 0.72)),  # the ceiling line, smoked
     ])
     _plug(nt, bsdf.inputs["Base Color"], mix(nt, face, dirt, blend="MULTIPLY"))
 
@@ -665,9 +691,11 @@ def build_menu(root):
     inward.normalize()
     off = inward * 0.04
 
-    # The face is what actually takes the CanvasTexture at runtime.
+    # The face is what actually takes the CanvasTexture at runtime. Felt, not
+    # paper: at night the board is a dark panel that the runtime canvas glows
+    # against, and a bright paper face would silhouette the text panel in front.
     box("menuFace", (x + off.x, y + off.y, z),
-        (m["w"] * 0.94, 0.01, m["h"] * 0.9), "paper", rot=rot, parent=board)
+        (m["w"] * 0.94, 0.01, m["h"] * 0.9), "felt", rot=rot, parent=board)
     return board
 
 
@@ -882,7 +910,7 @@ def build_mahjong(root):
 
 
 def build_neon(root):
-    for n in LAYOUT["neon"]:
+    for n in LAYOUT["neon"] + LAYOUT["strips"]:
         sign = box(n["name"], n["pos"], (n["w"], 0.03, n["h"]), n["mat"],
                    rot=n.get("rot"), parent=root, emit=n["emit"])
         # A neon tube lights the wall it hangs on. Without this the signs read as
@@ -891,7 +919,9 @@ def build_neon(root):
         bpy.ops.object.light_add(type="AREA", location=n["pos"])
         glow = bpy.context.active_object
         glow.name = n["name"] + "Glow"
-        glow.data.energy = n["emit"] * 2
+        # Lettered signs get a stronger throw than bare strips: on the night
+        # walls the wash IS the sign's presence, and 2x read as a sticker.
+        glow.data.energy = n["emit"] * n.get("boost", 3.2)
         glow.data.color = rgb
         glow.data.size = n["w"]
         glow.data.size_y = n["h"]
@@ -911,8 +941,11 @@ def build_lamps(root):
         bpy.ops.object.light_add(type="POINT", location=(x, y, z - 0.08))
         light = bpy.context.active_object
         light.name = f"lampBulb{i}"
-        light.data.energy = 32
-        light.data.color = (1.0, 0.87, 0.72)
+        # Night mode: dimmed to an ember. The lamps are warmth, not illumination —
+        # the neon does the lighting now, and tungsten at full blast would wash
+        # the colour out of it.
+        light.data.energy = 15
+        light.data.color = (1.0, 0.62, 0.32)
         light.data.shadow_soft_size = 0.15
         set_parent(light, root)
 
@@ -932,16 +965,16 @@ def build_scene():
     build_neon(root)
     build_lamps(root)
 
-    # Daylight through the front door — the only cool light in the room, and the
-    # reason the interior reads as warm at all. A scene lit entirely in amber just
-    # looks like a broken white balance.
+    # Night through the front door. It used to be daylight; now it is the cold
+    # blue of a street after closing time — the one cool light in the room, and
+    # what keeps the interior from reading as a single amber-pink soup.
     dw, dh = LAYOUT["door"]["w"], LAYOUT["door"]["h"]
     bpy.ops.object.light_add(
         type="AREA", location=(0, LAYOUT["room"]["d"] / 2 - 0.05, dh / 2))
     door = bpy.context.active_object
     door.name = "doorLight"
-    door.data.energy = 90
-    door.data.color = (0.70, 0.81, 1.0)
+    door.data.energy = 26
+    door.data.color = (0.42, 0.52, 1.0)
     door.data.shape = "RECTANGLE"
     door.data.size = dw
     door.data.size_y = dh

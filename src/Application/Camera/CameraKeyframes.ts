@@ -1,9 +1,6 @@
 import * as THREE from 'three';
 import { CameraKey } from './Camera';
 import Time from '../Utils/Time';
-import Application from '../Application';
-import Mouse from '../Utils/Mouse';
-import Sizes from '../Utils/Sizes';
 
 export class CameraKeyframeInstance {
     position: THREE.Vector3;
@@ -11,7 +8,7 @@ export class CameraKeyframeInstance {
 
     constructor(keyframe: CameraKeyframe) {
         // Clone, don't alias. A live keyframe mutates its position every frame
-        // (parallax, tweens), and holding the Vector3 out of `keys` by reference
+        // (the loading drift), and holding the Vector3 out of `keys` by reference
         // would quietly rewrite the constant table the scene is authored against.
         this.position = keyframe.position.clone();
         this.focalPoint = keyframe.focalPoint.clone();
@@ -29,6 +26,10 @@ export class CameraKeyframeInstance {
  *
  * Approve an angle in a Blender render and it ships — that is the point of
  * keeping both lists in the same coordinates.
+ *
+ * A keyframe is only where a shot STARTS: every parked zone hands the camera to
+ * OrbitControls, so the guest can drag away from it (within that zone's clamps)
+ * and the next transition picks them up from wherever they dragged to.
  */
 export const keys: { [key in CameraKey]: CameraKeyframe } = {
     // Outside, above the roof. Only ever seen behind the loading screen.
@@ -73,56 +74,6 @@ export const keys: { [key in CameraKey]: CameraKeyframe } = {
         focalPoint: new THREE.Vector3(0, 1000, 0),
     },
 };
-
-/**
- * A fixed camera that drifts a little with the pointer.
- *
- * Every parked angle uses this. A perfectly still camera reads as a screenshot;
- * a few centimetres of parallax is what makes the room feel inhabited. `sway`
- * scales the effect — small when you are close to a prop and reading it, larger
- * out in the room where there is space to move.
- */
-export class ParallaxKeyframe extends CameraKeyframeInstance {
-    application: Application;
-    mouse: Mouse;
-    sizes: Sizes;
-    origin: THREE.Vector3;
-    originFoc: THREE.Vector3;
-    targetPos: THREE.Vector3;
-    targetFoc: THREE.Vector3;
-    sway: number;
-
-    constructor(key: CameraKey, sway: number = 1) {
-        const keyframe = keys[key];
-        super(keyframe);
-        this.application = new Application();
-        this.mouse = this.application.mouse;
-        this.sizes = this.application.sizes;
-        this.sway = sway;
-
-        this.origin = new THREE.Vector3().copy(keyframe.position);
-        this.originFoc = new THREE.Vector3().copy(keyframe.focalPoint);
-        this.targetPos = new THREE.Vector3().copy(keyframe.position);
-        this.targetFoc = new THREE.Vector3().copy(keyframe.focalPoint);
-    }
-
-    update() {
-        // Pointer offset from screen centre, as a fraction in roughly [-1, 1].
-        const nx = (this.mouse.x - this.sizes.width / 2) / (this.sizes.width / 2);
-        const ny = (this.mouse.y - this.sizes.height / 2) / (this.sizes.height / 2);
-
-        const posAmt = 120 * this.sway;
-        const focAmt = 260 * this.sway;
-
-        this.targetPos.x += (this.origin.x + nx * posAmt - this.targetPos.x) * 0.04;
-        this.targetPos.y += (this.origin.y - ny * posAmt - this.targetPos.y) * 0.04;
-        this.targetFoc.x += (this.originFoc.x + nx * focAmt - this.targetFoc.x) * 0.04;
-        this.targetFoc.y += (this.originFoc.y - ny * focAmt - this.targetFoc.y) * 0.04;
-
-        this.position.copy(this.targetPos);
-        this.focalPoint.copy(this.targetFoc);
-    }
-}
 
 /** The pre-entry shot: drifts slowly outside, so the loading screen has motion. */
 export class LoadingKeyframe extends CameraKeyframeInstance {

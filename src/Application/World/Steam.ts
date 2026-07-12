@@ -35,16 +35,19 @@ type Source = {
 // above its basket is not steam, it is a smudge hanging on the back wall, which
 // is exactly what the first pass looked like. Narrow and faint beats big and
 // opaque: this is a tea house, not a smoke machine.
+// Opacities re-tuned for the night bake: against cream walls 0.2-0.3 read as
+// haze, against near-black they read as white paint. Steam in a dark room is
+// something you notice moving, not something you see.
 const SOURCES: Source[] = [
     // The steamer stack. The tallest plume in the room, and the one the joke is
     // about — it should be the first thing that moves when you walk in.
-    { mesh: 'steamerLid', lift: 30, w: 300, h: 820, opacity: 0.30 },
+    { mesh: 'steamerLid', lift: 30, w: 300, h: 820, opacity: 0.16 },
     // The soup. Publications is empty, but the pot is still on.
-    { mesh: 'soupPotLid', lift: 20, w: 280, h: 620, opacity: 0.26 },
+    { mesh: 'soupPotLid', lift: 20, w: 280, h: 620, opacity: 0.13 },
     // The baskets on the cart, just carried over from the kitchen.
-    { mesh: 'cartBasketLid0', lift: 10, w: 190, h: 340, opacity: 0.20 },
-    { mesh: 'cartBasketLid1', lift: 10, w: 190, h: 340, opacity: 0.20 },
-    { mesh: 'cartBasketLid2', lift: 10, w: 190, h: 340, opacity: 0.20 },
+    { mesh: 'cartBasketLid0', lift: 10, w: 190, h: 340, opacity: 0.10 },
+    { mesh: 'cartBasketLid1', lift: 10, w: 190, h: 340, opacity: 0.10 },
+    { mesh: 'cartBasketLid2', lift: 10, w: 190, h: 340, opacity: 0.10 },
 ];
 
 export default class Steam {
@@ -89,7 +92,9 @@ export default class Steam {
                     // espresso is in a hurry.
                     uTimeFrequency: { value: 0.0006 },
                     uUvFrequency: { value: new THREE.Vector2(3, 5) },
-                    uColor: { value: new THREE.Color('#e8e2d8') },
+                    // Cool grey, not warm white — at night steam is lit by the
+                    // room, and this room's light is neon.
+                    uColor: { value: new THREE.Color('#c4ccd6') },
                     uOpacity: { value: src.opacity },
                 },
             });

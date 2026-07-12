@@ -10,8 +10,11 @@
       margin: 0;
     }
 
+    /* The canvas takes the pointer: OrbitControls is always live now (drag to
+       look around, wheel to lean in). The UI sits above it and #ui goes
+       pointer-events:none once the loading screen is dismissed. */
     #webgl {
-      pointer-events: none;
+      pointer-events: auto;
     }
 
     #ui-app {

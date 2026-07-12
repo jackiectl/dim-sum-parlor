@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import TWEEN from '@tweenjs/tween.js';
 import Application from '../Application';
 import Parlor from './Parlor';
+import UIEventBus from '../UI/EventBus';
 import { keys } from '../Camera/CameraKeyframes';
 import profile from '../../data/profile.json';
 
@@ -31,10 +32,15 @@ const MENU_PANEL = { w: 2100, h: 1180 };
 const SOUP_LABEL = { w: 620, h: 300 };
 const CREDITS = { w: 900, h: 900 };
 
-const INK = '#2b1d16';
-const PAPER = '#f4e4c8';
-const RED = '#c1443a';
-const MUTED = '#8c7a6b';
+// Night palette. The cards used to be paper-and-ink — right for a daytime
+// teahouse, dead wrong pinned to a wall of neon. Now they are the dark glass
+// the rest of the room is made of: charcoal panel, cyan tube around the edge,
+// pink where the old red was.
+const INK = '#e9f4f0';    // light text on the dark panel
+const PAPER = '#10161c';  // the panel itself (name kept — it is what paper() fills)
+const RED = '#ff5ba6';    // accent — neon pink
+const CYAN = '#39d6ff';   // the border tube and cool accents
+const MUTED = '#71808c';
 
 /** One list, so measuring a block and drawing it can never disagree about width. */
 const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
@@ -43,7 +49,7 @@ const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-
 const MENU_TOP = 300;
 const MENU_TOP_CONT = 120;
 
-type Card = { title: string; body: string; muted?: boolean };
+type Card = { title: string; body: string; detail?: string; muted?: boolean };
 
 /** Anything the menu board can say. Every field is optional; most blocks use one. */
 type MenuBlock = {
@@ -59,6 +65,8 @@ export default class Content {
     parlor: Parlor;
 
     lidLabels: THREE.Mesh[];
+    /** Baskets in on-screen order, left to right — parallel to lidLabels. */
+    orderedBaskets: THREE.Mesh[];
     cartPage: number;
     pages: Card[][];
     rolling: boolean;
@@ -69,6 +77,9 @@ export default class Content {
 
     teapotLid: THREE.Object3D | undefined;
     lidHome: number;
+
+    soupLid: THREE.Object3D | undefined;
+    soupLidHome: number;
 
     constructor(parlor: Parlor) {
         this.application = new Application();
@@ -112,6 +123,7 @@ export default class Content {
             b.getWorldPosition(pb);
             return pa.dot(right) - pb.dot(right);
         });
+        this.orderedBaskets = ordered;
 
         for (const basket of ordered) {
             const pos = new THREE.Vector3();
@@ -141,6 +153,7 @@ export default class Content {
         const cards: Card[] = profile.research.map((r: any) => ({
             title: r.title,
             body: r.hook,
+            detail: r.detail,
         }));
 
         for (const soon of profile.coming_soon as any[]) {
@@ -257,6 +270,44 @@ export default class Content {
         return of > 1
             ? `Projects · 點心推車  ${n}/${of} — click for the next cart`
             : 'Projects · 點心推車';
+    }
+
+    /** The card sitting on basket `i` of the cart that is currently out. */
+    cardAt(i: number): Card | undefined {
+        return (this.pages[this.cartPage] ?? [])[i];
+    }
+
+    /** What the hover label says over basket `i`. */
+    basketLabel(i: number): string {
+        const card = this.cardAt(i);
+        if (!card) return profile.labels.research_more;
+        return card.muted ? card.title : `${card.title} — 開籠 · open`;
+    }
+
+    /**
+     * Lift the lid on one basket: the project detail overlay.
+     *
+     * This is what is INSIDE the steamer. The card on the lid is the menu line;
+     * the overlay is the dish — profile.json's `detail` field, which until now
+     * was loaded and then shown to nobody.
+     */
+    openCard(i: number) {
+        const card = this.cardAt(i);
+        if (!card || card.muted || !card.detail) {
+            UIEventBus.dispatch('toast', {
+                text: '敬請期待 · To be continued',
+            });
+            return;
+        }
+        this.application.world?.audioManager?.playAudio('mouseDown', {
+            volume: 0.5,
+            randDetuneScale: 0.06,
+        });
+        UIEventBus.dispatch('projectDetail', {
+            title: card.title,
+            hook: card.body,
+            detail: card.detail,
+        });
     }
 
     // ----------------------------------------------------------------------
@@ -507,6 +558,8 @@ export default class Content {
     setSoup() {
         const lid = this.parlor.get('soupPotLid');
         if (!lid) return;
+        this.soupLid = lid;
+        this.soupLidHome = lid.position.y;
 
         const pos = new THREE.Vector3();
         lid.getWorldPosition(pos);
@@ -533,6 +586,27 @@ export default class Content {
         });
 
         this.apply(label, canvas);
+    }
+
+    /**
+     * Peek under the soup lid. There is nothing in the pot yet — that is the
+     * joke, and the honest state of `publications` — but a lid that answers the
+     * hand is the difference between a prop and a place.
+     */
+    peekSoup() {
+        if (!this.soupLid) return;
+        const lid = this.soupLid;
+
+        new TWEEN.Tween(lid.position)
+            .to({ y: this.soupLidHome + 60 }, 380)
+            .easing(TWEEN.Easing.Back.Out)
+            .chain(
+                new TWEEN.Tween(lid.position)
+                    .to({ y: this.soupLidHome }, 500)
+                    .delay(650)
+                    .easing(TWEEN.Easing.Bounce.Out)
+            )
+            .start();
     }
 
     // ----------------------------------------------------------------------
@@ -658,11 +732,25 @@ export default class Content {
     }
 
     paper(ctx: CanvasRenderingContext2D, w: number, h: number) {
-        ctx.fillStyle = PAPER;
+        // Dark glass, lit faintly from the top — a flat fill reads as a sticker.
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#151c24');
+        g.addColorStop(1, PAPER);
+        ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = RED;
-        ctx.lineWidth = 6;
-        ctx.strokeRect(10, 10, w - 20, h - 20);
+
+        // The border is a tube: a soft glow pass under a hot line, same way the
+        // signs are painted. shadowBlur has to be reset or it bleeds into every
+        // fillText that follows.
+        ctx.strokeStyle = CYAN;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = CYAN;
+        ctx.shadowBlur = 14;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(57, 214, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(14, 14, w - 28, h - 28);
     }
 
     /** Word-wrapped text. Breaks on CJK per character, on spaces otherwise. */

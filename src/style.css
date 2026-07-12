@@ -99,10 +99,142 @@ body {
     transform: translate(16px, 16px);
     padding: 4px 10px;
     border-radius: 3px;
-    background: rgba(28, 18, 14, 0.88);
-    color: #f4e4c8;
-    border: 1px solid rgba(193, 68, 58, 0.7);
+    background: rgba(10, 14, 18, 0.9);
+    color: #e9f4f0;
+    border: 1px solid rgba(57, 214, 255, 0.65);
+    box-shadow: 0 0 12px rgba(57, 214, 255, 0.25);
     font: 500 13px/1.3 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Parlor chrome: the way out, the inside of a steamer, and the toasts */
+/* #ui is pointer-events:none after entry, so the clickable pieces set */
+/* pointer-events:auto on themselves.                                  */
+/* ------------------------------------------------------------------ */
+
+.back-to-hall {
+    position: fixed;
+    left: 28px;
+    bottom: 28px;
+    z-index: 110;
+    pointer-events: auto;
+    padding: 9px 16px;
+    background: rgba(10, 14, 18, 0.82);
+    color: #e9f4f0;
+    border: 1px solid rgba(255, 91, 166, 0.75);
+    border-radius: 4px;
+    box-shadow: 0 0 16px rgba(255, 91, 166, 0.3),
+        inset 0 0 10px rgba(255, 91, 166, 0.08);
+    font: 500 14px/1.2 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+}
+
+.back-to-hall:hover {
+    background: rgba(255, 91, 166, 0.16);
+    box-shadow: 0 0 22px rgba(255, 91, 166, 0.5);
+}
+
+.back-esc {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border: 1px solid rgba(233, 244, 240, 0.4);
+    border-radius: 3px;
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+.detail-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 140;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(4, 6, 9, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+.detail-sheet {
+    width: min(560px, calc(100vw - 48px));
+    max-height: 78vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 30px 34px 26px;
+    background: linear-gradient(180deg, #151c24 0%, #10161c 100%);
+    border: 1px solid rgba(57, 214, 255, 0.8);
+    border-radius: 6px;
+    box-shadow: 0 0 34px rgba(57, 214, 255, 0.28),
+        inset 0 0 24px rgba(57, 214, 255, 0.05);
+    color: #e9f4f0;
+    font-family: system-ui, -apple-system, sans-serif;
+}
+
+.detail-steam {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #39d6ff;
+    text-shadow: 0 0 8px rgba(57, 214, 255, 0.7);
+    margin-bottom: 14px;
+}
+
+.detail-sheet h2 {
+    font-size: 24px;
+    line-height: 1.25;
+    margin-bottom: 10px;
+    font-weight: 650;
+}
+
+.detail-hook {
+    color: #ff5ba6;
+    text-shadow: 0 0 10px rgba(255, 91, 166, 0.35);
+    font-size: 16px;
+    line-height: 1.45;
+    margin-bottom: 14px;
+}
+
+.detail-body {
+    color: #b8c6c2;
+    font-size: 15px;
+    line-height: 1.6;
+    margin-bottom: 22px;
+}
+
+.detail-close {
+    pointer-events: auto;
+    padding: 8px 14px;
+    background: transparent;
+    color: #e9f4f0;
+    border: 1px solid rgba(233, 244, 240, 0.35);
+    border-radius: 4px;
+    font: 500 13px/1.2 system-ui, -apple-system, sans-serif;
+    cursor: pointer;
+}
+
+.detail-close:hover {
+    border-color: rgba(57, 214, 255, 0.8);
+    box-shadow: 0 0 14px rgba(57, 214, 255, 0.35);
+}
+
+.parlor-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    transform: translateX(-50%);
+    z-index: 120;
+    pointer-events: none;
+    padding: 8px 18px;
+    background: rgba(10, 14, 18, 0.88);
+    color: #e9f4f0;
+    border: 1px solid rgba(94, 255, 205, 0.7);
+    border-radius: 4px;
+    box-shadow: 0 0 16px rgba(94, 255, 205, 0.3);
+    font: 500 14px/1.3 'SF Mono', ui-monospace, Menlo, monospace;
     letter-spacing: 0.02em;
     white-space: nowrap;
 }

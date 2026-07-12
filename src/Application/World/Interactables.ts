@@ -19,7 +19,9 @@ export interface Interactable {
 /** A click must land within this many pixels of where the pointer went down. */
 const DRAG_SLOP_PX = 6;
 
-const HOVER_EMISSIVE = new THREE.Color(0xff6a3d);
+// Electric cyan — the same tube the UI chrome uses. The old ember orange made
+// sense against cream plaster; against the night bake it read as rust.
+const HOVER_EMISSIVE = new THREE.Color(0x7fe7ff);
 
 /**
  * Hover + click routing for the parlor's hotspots.

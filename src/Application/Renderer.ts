@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass';
 import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader';
 import Application from './Application';
 import Sizes from './Utils/Sizes';
@@ -56,6 +57,12 @@ export default class Renderer {
     finalComposer: EffectComposer;
     /** Materials parked while their mesh is blacked out for the bloom pass. */
     stashed: { [uuid: string]: THREE.Material | THREE.Material[] };
+    /**
+     * True while the bloom composer's RenderPass runs. The floor mirror reads
+     * this to skip re-rendering its reflection for a pass that paints the whole
+     * room black anyway — the frame renders the scene four times without it.
+     */
+    renderingBloom: boolean;
 
     constructor() {
         this.application = new Application();
@@ -67,6 +74,7 @@ export default class Renderer {
         this.camera = this.application.camera;
 
         this.stashed = {};
+        this.renderingBloom = false;
         this.bloomLayer = new THREE.Layers();
         this.bloomLayer.set(BLOOM_LAYER);
 
@@ -109,7 +117,10 @@ export default class Renderer {
                     varying vec2 vUv;
                     void main() {
                         // Additive: light adds to a scene, it does not replace it.
-                        gl_FragColor = texture2D(baseTexture, vUv)
+                        // The 1.12 is a third of a stop of exposure — the night
+                        // bake is honest about how dark the room is, and screens
+                        // are dimmer than Cycles thinks.
+                        gl_FragColor = texture2D(baseTexture, vUv) * 1.12
                                      + texture2D(bloomTexture, vUv);
                     }
                 `,
@@ -130,6 +141,13 @@ export default class Renderer {
         // muddy and about two stops dark. It is the standard tax on adding
         // post-processing to a scene that did not have any.
         this.finalComposer.addPass(new ShaderPass(GammaCorrectionShader));
+
+        // SMAA last, in sRGB space. The composer path bypasses the canvas's own
+        // MSAA — EffectComposer renders into plain (non-multisampled) targets, so
+        // `antialias: true` on the WebGLRenderer does NOTHING once a composer is
+        // in the chain and every neon tube grows staircase edges. Same fix the
+        // shop we studied ships.
+        this.finalComposer.addPass(new SMAAPass(width, height));
     }
 
     /** Black out everything that is not on the bloom layer. */
@@ -232,9 +250,11 @@ export default class Renderer {
         }
 
         // Neon on black, blurred...
+        this.renderingBloom = true;
         this.scene.traverse(this.darken);
         this.bloomComposer.render();
         this.scene.traverse(this.restore);
+        this.renderingBloom = false;
 
         // ...then the room, with that added back on top.
         this.finalComposer.render();

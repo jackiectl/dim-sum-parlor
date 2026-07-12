@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import Application from '../Application';
 import Resources from '../Utils/Resources';
 import { BLOOM_LAYER } from '../Renderer';
@@ -44,6 +45,20 @@ const NEON: {
     // which is exactly why it beats "eight baskets" (iron law B).
     neonSumDim: { text: '.sum(dim=-1)', colour: '#5effcd', fill: 0.80 },
     neonYumCha: { text: '飲茶', colour: '#5effcd', fill: 0.60 },
+    // Over the door, so turning back toward the exit is not a void.
+    neonYatJung: { text: '一盅兩件', colour: '#b478ff', fill: 0.66 },
+};
+
+/**
+ * Bare tubes — the counter kick and the shelf washes. No lettering, so no text
+ * quad; but like the signs they CANNOT read the bake, because anything bright
+ * enough to light a wall clips to a white rectangle in an 8-bit atlas. Flat
+ * colour here, baked glow around them, and the lens halo from the bloom layer.
+ */
+const STRIPS: { [name: string]: string } = {
+    neonStripCounter: '#39d6ff',
+    neonStripShelf0: '#ff5ba6',
+    neonStripShelf1: '#ff5ba6',
 };
 
 /** Unlit backing plate. A neon tube is glass on a dark board, not a glowing slab. */
@@ -101,15 +116,73 @@ export default class Parlor {
         this.model.traverse((child) => {
             if (child instanceof THREE.Mesh) {
                 this.meshes[child.name] = child;
-                child.material = NEON[child.name]
-                    ? new THREE.MeshBasicMaterial({ color: NEON_BOARD })
-                    : this.material;
+                if (NEON[child.name]) {
+                    child.material = new THREE.MeshBasicMaterial({
+                        color: NEON_BOARD,
+                    });
+                } else if (STRIPS[child.name]) {
+                    child.material = new THREE.MeshBasicMaterial({
+                        color: new THREE.Color(STRIPS[child.name]),
+                    });
+                    child.layers.enable(BLOOM_LAYER);
+                } else {
+                    child.material = this.material;
+                }
             }
         });
 
         this.fan = this.model.getObjectByName('ceilingFan');
         this.scene.add(this.model);
         this.setNeon();
+        this.setFloorMirror();
+    }
+
+    /**
+     * The mopped-terrazzo mirror. The single biggest thing the shop we studied
+     * does that a bake cannot: its floor carries a live planar reflection, run
+     * at 4% opacity over the baked terrazzo, and every neon tube in the room
+     * arrives in it. It is what makes a night interior read WET — and at this
+     * opacity nobody consciously sees it, they just feel the floor stop being
+     * cardboard.
+     */
+    setFloorMirror() {
+        const room = this.get('floor');
+        if (!room) return;
+
+        const mirror = new Reflector(new THREE.PlaneGeometry(6600, 5600), {
+            clipBias: 0.003,
+            // Half-res: at 7% opacity a soft reflection is a BETTER one — full
+            // res just aliases, and it costs a whole extra scene render.
+            textureWidth: Math.floor(window.innerWidth / 2),
+            textureHeight: Math.floor(window.innerHeight / 2),
+            color: 0x777777,
+        });
+        mirror.rotateX(-Math.PI / 2);
+        // A hair above the baked floor, or they z-fight.
+        mirror.position.y = 4;
+
+        const mat = mirror.material as THREE.ShaderMaterial;
+        mat.transparent = true;
+        mat.uniforms.opacity = { value: 0.07 };
+        mat.fragmentShader = mat.fragmentShader
+            .replace('uniform vec3 color;', 'uniform vec3 color;\nuniform float opacity;')
+            .replace(
+                'gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',
+                'gl_FragColor = vec4( blendOverlay( base.rgb, color ), opacity );'
+            );
+
+        // The reflection re-renders the whole room. Doing that for the bloom
+        // pass too — which paints everything black — doubles the cost for
+        // nothing, so it sits the bloom pass out.
+        const renderer = this.application.renderer;
+        const draw = mirror.onBeforeRender;
+        mirror.onBeforeRender = (...args: any[]) => {
+            if (renderer.renderingBloom) return;
+            // @ts-ignore three's onBeforeRender signature is positional
+            draw(...args);
+        };
+
+        this.scene.add(mirror);
     }
 
     /**

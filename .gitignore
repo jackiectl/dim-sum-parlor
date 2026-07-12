@@ -1,5 +1,8 @@
 node_modules
 package-lock.json
+
+# UNLICENSED reference code -- study only, must never be committed (iron rule 0)
+Ramen-Shop-main/
 .DS_Store
 *.psd
 
