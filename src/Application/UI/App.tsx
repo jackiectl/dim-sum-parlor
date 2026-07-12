@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import LoadingScreen from './components/LoadingScreen';
-import HelpPrompt from './components/HelpPrompt';
+// HelpPrompt retired in favour of the onboarding cards.
 import InterfaceUI from './components/InterfaceUI';
 import ParlorUI from './components/ParlorUI';
 import eventBus from './EventBus';
@@ -18,7 +18,8 @@ const App = () => {
 
     return (
         <div id="ui-app">
-            {!loading && <HelpPrompt />}
+            {/* HelpPrompt retired — the onboarding cards teach the controls
+                properly, and a second line typing over the scene was noise. */}
             {!loading && <ParlorUI />}
             <LoadingScreen />
         </div>

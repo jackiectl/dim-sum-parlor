@@ -221,6 +221,115 @@ body {
     box-shadow: 0 0 14px rgba(57, 214, 255, 0.35);
 }
 
+/* Onboarding — the two-breath welcome, and the ? that brings it back. */
+
+.onboard-sheet {
+    text-align: left;
+}
+
+.onboard-wide {
+    width: min(720px, calc(100vw - 48px));
+}
+
+.onboard-cols {
+    display: flex;
+    gap: 34px;
+    flex-wrap: wrap;
+}
+
+.onboard-cols > div {
+    flex: 1 1 260px;
+}
+
+.onboard-cols h3 {
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    color: #39d6ff;
+    text-shadow: 0 0 8px rgba(57, 214, 255, 0.5);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+}
+
+.onboard-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(233, 244, 240, 0.08);
+    font-size: 13.5px;
+    line-height: 1.4;
+}
+
+.onboard-key {
+    color: #ff5ba6;
+    white-space: nowrap;
+}
+
+.onboard-val {
+    color: #cfdad6;
+    text-align: right;
+}
+
+.onboard-actions {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.onboard-primary {
+    pointer-events: auto;
+    padding: 11px 22px;
+    background: rgba(255, 91, 166, 0.14);
+    color: #ffe9f3;
+    border: 1px solid rgba(255, 91, 166, 0.85);
+    border-radius: 4px;
+    box-shadow: 0 0 18px rgba(255, 91, 166, 0.35);
+    font: 600 15px/1.2 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+}
+
+.onboard-primary:hover {
+    background: rgba(255, 91, 166, 0.28);
+    box-shadow: 0 0 26px rgba(255, 91, 166, 0.55);
+}
+
+.onboard-alt {
+    color: #8fa3ad;
+    font: 400 13.5px/1.3 system-ui, -apple-system, sans-serif;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.onboard-alt:hover {
+    color: #39d6ff;
+}
+
+.onboard-reopen {
+    position: fixed;
+    right: 26px;
+    bottom: 26px;
+    z-index: 110;
+    pointer-events: auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(10, 14, 18, 0.82);
+    color: #39d6ff;
+    border: 1px solid rgba(57, 214, 255, 0.7);
+    box-shadow: 0 0 14px rgba(57, 214, 255, 0.28);
+    font: 600 18px/1 system-ui, sans-serif;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+}
+
+.onboard-reopen:hover {
+    background: rgba(57, 214, 255, 0.15);
+    box-shadow: 0 0 22px rgba(57, 214, 255, 0.5);
+}
+
 .parlor-toast {
     position: fixed;
     left: 50%;

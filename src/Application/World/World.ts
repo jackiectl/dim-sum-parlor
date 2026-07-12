@@ -9,6 +9,7 @@ import Parlor from './Parlor';
 import Interactables from './Interactables';
 import Content from './Content';
 import Steam from './Steam';
+import Character from './Character';
 
 /**
  * The parlor and everything you can do in it.
@@ -31,6 +32,7 @@ export default class World {
     interactables: Interactables;
     content: Content;
     steam: Steam;
+    character: Character;
     audioManager: AudioManager;
 
     constructor() {
@@ -44,6 +46,9 @@ export default class World {
             this.interactables = new Interactables();
             this.content = new Content(this.parlor);
             this.steam = new Steam(this.parlor);
+            this.character = new Character();
+            // The follow camera orbits the bao whenever we are in the hall.
+            this.camera.followTarget = () => this.character.head();
             this.audioManager = new AudioManager();
 
             this.setHotspots();
@@ -276,6 +281,7 @@ export default class World {
         if (this.parlor) this.parlor.update();
         if (this.content) this.content.update();
         if (this.steam) this.steam.update();
+        if (this.character) this.character.update();
         if (this.audioManager) this.audioManager.update();
     }
 }

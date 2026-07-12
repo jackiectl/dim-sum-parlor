@@ -48,6 +48,14 @@ export const BackToHall: React.FC = () => {
 export const ProjectDetail: React.FC = () => {
     const [detail, setDetail] = useState<Detail | null>(null);
 
+    // Every way out goes through here, so the world always hears the door
+    // shut — the bao stays frozen exactly as long as the sheet is up.
+    const close = () =>
+        setDetail((cur) => {
+            if (cur) UIEventBus.dispatch('projectDetailClosed', {});
+            return null;
+        });
+
     useEffect(() => {
         UIEventBus.on('projectDetail', (d: Detail) => setDetail(d));
         const onKey = (e: KeyboardEvent) => {
@@ -55,7 +63,10 @@ export const ProjectDetail: React.FC = () => {
             // Escape belongs to World, which uses it to walk back to the hall.
             if (e.key === 'Escape') {
                 setDetail((cur) => {
-                    if (cur) e.stopImmediatePropagation();
+                    if (cur) {
+                        e.stopImmediatePropagation();
+                        UIEventBus.dispatch('projectDetailClosed', {});
+                    }
                     return null;
                 });
             }
@@ -75,7 +86,7 @@ export const ProjectDetail: React.FC = () => {
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.25 }}
-                    onClick={() => setDetail(null)}
+                    onClick={close}
                 >
                     {/* No exit on this inner layer: framer-motion 6 waits for
                         every exiting descendant before unmounting, and a nested
@@ -92,10 +103,7 @@ export const ProjectDetail: React.FC = () => {
                         <h2>{detail.title}</h2>
                         <p className="detail-hook">{detail.hook}</p>
                         <p className="detail-body">{detail.detail}</p>
-                        <button
-                            className="detail-close"
-                            onClick={() => setDetail(null)}
-                        >
+                        <button className="detail-close" onClick={close}>
                             蓋返個蓋 · Close ✕
                         </button>
                     </motion.div>
@@ -136,11 +144,147 @@ export const Toast: React.FC = () => {
     );
 };
 
+/** One row of the controls / legend tables. */
+const Row: React.FC<{ k: string; v: string }> = ({ k, v }) => (
+    <div className="onboard-row">
+        <span className="onboard-key">{k}</span>
+        <span className="onboard-val">{v}</span>
+    </div>
+);
+
+/**
+ * The welcome, in two breaths.
+ *
+ * First: this is a 3D site, and here is the polite exit to the 2D one for
+ * anyone not in the mood. Then: the controls and the floor plan — what the
+ * cart, the boards and the pots actually hold. English first (the audience),
+ * Traditional Chinese where it matters (the place).
+ *
+ * `?autostart` skips the whole thing — that flag exists for the headless
+ * screenshot rig, and a screenshot cannot click "Enter".
+ */
+export const Onboarding: React.FC = () => {
+    const [step, setStep] = useState(-1); // -1 hidden, 0 notice, 1 guide
+
+    useEffect(() => {
+        // On mount, not on 'loadingScreenDone': this component only exists
+        // because that event already fired (the whole ParlorUI mounts on it),
+        // so subscribing here would be waiting for a train that has left.
+        const auto = new URLSearchParams(window.location.search).has(
+            'autostart'
+        );
+        if (!auto) setStep(0);
+    }, []);
+
+    return (
+        <>
+            <AnimatePresence>
+                {step >= 0 && (
+                    <motion.div
+                        className="detail-scrim"
+                        key="onboard"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.3 }}
+                    >
+                        {step === 0 ? (
+                            <motion.div
+                                className="detail-sheet onboard-sheet"
+                                key="step0"
+                                initial={{ opacity: 0, y: 24 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.35 }}
+                            >
+                                <div className="detail-steam">
+                                    DIM SUM PARLOR · 點心
+                                </div>
+                                <h2>This is a 3D website.</h2>
+                                <p className="detail-body">
+                                    You are standing in a little Cantonese
+                                    teahouse — walk around, poke the steamers,
+                                    read the boards. 呢度係一間 3D 茶樓.
+                                </p>
+                                <div className="onboard-actions">
+                                    <button
+                                        className="onboard-primary"
+                                        onClick={() => setStep(1)}
+                                    >
+                                        Enter the parlor · 入座
+                                    </button>
+                                    <a
+                                        className="onboard-alt"
+                                        href="https://jackiectl.github.io"
+                                    >
+                                        Rather not? Classic 2D site ↗
+                                    </a>
+                                </div>
+                            </motion.div>
+                        ) : (
+                            <motion.div
+                                className="detail-sheet onboard-sheet onboard-wide"
+                                key="step1"
+                                initial={{ opacity: 0, y: 24 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.35 }}
+                            >
+                                <div className="detail-steam">
+                                    HOW TO ORDER · 點餐指南
+                                </div>
+                                <div className="onboard-cols">
+                                    <div>
+                                        <h3>Controls · 操作</h3>
+                                        <Row k="W A S D / ↑↓←→" v="walk · 行走" />
+                                        <Row k="Drag" v="look around · 360° 環視" />
+                                        <Row k="Scroll" v="zoom in / out · 遠近" />
+                                        <Row k="Click" v="anything that lights up · 點發光嘅嘢" />
+                                        <Row k="Esc" v="back to the hall · 返大堂" />
+                                    </div>
+                                    <div>
+                                        <h3>The menu · 樓面</h3>
+                                        <Row k="點心推車 Cart" v="Projects" />
+                                        <Row k="水牌 Menu board" v="About · Skills · Experience" />
+                                        <Row k="茶壺 Teapot" v="Contact" />
+                                        <Row k="靚湯 Soup pot" v="Publications" />
+                                        <Row k="報紙架 Paper rack" v="the 2D site" />
+                                        <Row k="麻雀檯 Mahjong table" v="Credits" />
+                                        <Row k="蒸籠 Steamer stack" v=".sum(dim=-1)" />
+                                    </div>
+                                </div>
+                                <div className="onboard-actions">
+                                    <button
+                                        className="onboard-primary"
+                                        onClick={() => setStep(-1)}
+                                    >
+                                        開始 · Start exploring
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* The guide never really leaves — the ? brings it back. */}
+            {step === -1 && (
+                <button
+                    className="onboard-reopen"
+                    title="How to order · 點餐指南"
+                    onClick={() => setStep(1)}
+                >
+                    ?
+                </button>
+            )}
+        </>
+    );
+};
+
 const ParlorUI: React.FC = () => (
     <>
         <BackToHall />
         <ProjectDetail />
         <Toast />
+        <Onboarding />
     </>
 );
 

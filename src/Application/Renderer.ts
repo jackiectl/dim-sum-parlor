@@ -9,11 +9,6 @@ import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectio
 import Application from './Application';
 import Sizes from './Utils/Sizes';
 import Camera from './Camera/Camera';
-import UIEventBus from './UI/EventBus';
-// @ts-ignore
-import screenVert from './Shaders/screen/vertex.glsl';
-// @ts-ignore
-import screenFrag from './Shaders/screen/fragment.glsl';
 import Time from './Utils/Time';
 
 /** Objects on this layer bloom. Everything else is masked out. */
@@ -41,16 +36,9 @@ export default class Renderer {
     scene: THREE.Scene;
     cssScene: THREE.Scene;
     time: Time;
-    overlay: THREE.Mesh;
-    overlayScene: THREE.Scene;
     camera: Camera;
-    overlayInstance: THREE.WebGLRenderer;
     instance: THREE.WebGLRenderer;
     cssInstance: CSS3DRenderer;
-    raiseExposure: boolean;
-    uniforms: {
-        [uniform: string]: THREE.IUniform<any>;
-    };
 
     bloomLayer: THREE.Layers;
     bloomComposer: EffectComposer;
@@ -70,7 +58,6 @@ export default class Renderer {
         this.sizes = this.application.sizes;
         this.scene = this.application.scene;
         this.cssScene = this.application.cssScene;
-        this.overlayScene = this.application.overlayScene;
         this.camera = this.application.camera;
 
         this.stashed = {};
@@ -134,6 +121,17 @@ export default class Renderer {
         this.finalComposer.addPass(new RenderPass(this.scene, this.camera.instance));
         this.finalComposer.addPass(combine);
 
+        // THE resolution fix. An EffectComposer defaults to CSS-pixel-sized
+        // render targets — it never asks the renderer for its pixel ratio — so
+        // on any hiDPI screen the whole scene was drawn at HALF resolution and
+        // stretched, which is exactly the smeared '90s-TV look being complained
+        // about. The canvas was fine; the composer was the blur.
+        const ratio = Math.min(this.sizes.pixelRatio, 2);
+        this.bloomComposer.setPixelRatio(ratio);
+        this.bloomComposer.setSize(width, height);
+        this.finalComposer.setPixelRatio(ratio);
+        this.finalComposer.setSize(width, height);
+
         // Put sRGB back on the end. A composer renders through LINEAR render
         // targets, and renderer.outputEncoding only ever applied to the direct
         // render it just replaced — so without this the linear buffer is handed to
@@ -147,7 +145,9 @@ export default class Renderer {
         // `antialias: true` on the WebGLRenderer does NOTHING once a composer is
         // in the chain and every neon tube grows staircase edges. Same fix the
         // shop we studied ships.
-        this.finalComposer.addPass(new SMAAPass(width, height));
+        this.finalComposer.addPass(
+            new SMAAPass(width * ratio, height * ratio)
+        );
     }
 
     /** Black out everything that is not on the bloom layer. */
@@ -187,19 +187,10 @@ export default class Renderer {
 
         document.querySelector('#webgl')?.appendChild(this.instance.domElement);
 
-        this.overlayInstance = new THREE.WebGLRenderer();
-        this.overlayInstance.setSize(this.sizes.width, this.sizes.height);
-        this.overlayInstance.domElement.style.position = 'absolute';
-        this.overlayInstance.domElement.style.top = '0px';
-        this.overlayInstance.domElement.style.mixBlendMode = 'soft-light';
-        this.overlayInstance.domElement.style.opacity = '0.12';
-        // this.overlayInstance.domElement.style.mixBlendMode = 'luminosity';
-        // this.overlayInstance.domElement.style.opacity = '1';
-        this.overlayInstance.domElement.style.pointerEvents = 'none';
-
-        document
-            .querySelector('#overlay')
-            ?.appendChild(this.overlayInstance.domElement);
+        // The CRT static overlay is gone. It was upstream's — a second renderer
+        // blending animated noise over the frame, right for a site pretending to
+        // be a 1990s monitor and exactly the "old TV flicker" a night parlor
+        // must not have. One renderer, clean pixels.
 
         this.cssInstance = new CSS3DRenderer();
         this.cssInstance.setSize(this.sizes.width, this.sizes.height);
@@ -210,22 +201,6 @@ export default class Renderer {
             .querySelector('#css')
             ?.appendChild(this.cssInstance.domElement);
 
-        this.uniforms = {
-            u_time: { value: 1 },
-        };
-
-        this.overlay = new THREE.Mesh(
-            new THREE.PlaneGeometry(10000, 10000),
-            new THREE.ShaderMaterial({
-                vertexShader: screenVert,
-                fragmentShader: screenFrag,
-                uniforms: this.uniforms,
-                depthTest: false,
-                depthWrite: false,
-            })
-        );
-
-        this.overlayScene.add(this.overlay);
     }
 
     resize() {
@@ -234,20 +209,17 @@ export default class Renderer {
 
         this.cssInstance.setSize(this.sizes.width, this.sizes.height);
 
-        this.overlayInstance.setSize(this.sizes.width, this.sizes.height);
-        this.overlayInstance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2));
-
         if (this.bloomComposer) {
+            const ratio = Math.min(this.sizes.pixelRatio, 2);
             this.bloomComposer.setSize(this.sizes.width, this.sizes.height);
+            this.bloomComposer.setPixelRatio(ratio);
             this.finalComposer.setSize(this.sizes.width, this.sizes.height);
+            this.finalComposer.setPixelRatio(ratio);
         }
     }
 
     update() {
         this.application.camera.instance.updateProjectionMatrix();
-        if (this.uniforms) {
-            this.uniforms.u_time.value = Math.sin(this.time.current * 0.01);
-        }
 
         // Neon on black, blurred...
         this.renderingBloom = true;
@@ -260,7 +232,5 @@ export default class Renderer {
         this.finalComposer.render();
 
         this.cssInstance.render(this.cssScene, this.camera.instance);
-        this.overlayInstance.render(this.overlayScene, this.camera.instance);
-        this.overlay.position.copy(this.camera.instance.position);
     }
 }

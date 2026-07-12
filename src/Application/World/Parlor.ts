@@ -163,7 +163,10 @@ export default class Parlor {
 
         const mat = mirror.material as THREE.ShaderMaterial;
         mat.transparent = true;
-        mat.uniforms.opacity = { value: 0.07 };
+        // 5%, down from 7%: at 7 the lamp shades' bright undersides read as
+        // white ghosts on the terrazzo from a high camera. At 5 the neon still
+        // arrives and the ghosts sink into the floor.
+        mat.uniforms.opacity = { value: 0.05 };
         mat.fragmentShader = mat.fragmentShader
             .replace('uniform vec3 color;', 'uniform vec3 color;\nuniform float opacity;')
             .replace(

@@ -711,13 +711,18 @@ export default class Content {
     // Canvas plumbing
     // ----------------------------------------------------------------------
 
-    /** An unlit quad. Unlit because the text must stay legible in a dim room. */
+    /**
+     * An unlit quad. Unlit because the text must stay legible in a dim room —
+     * and FRONT side only: with a free-orbiting camera a double-sided card
+     * shows its text mirrored the moment you walk behind the cart, which reads
+     * as a rendering bug. A blank back is what a real price card has anyway.
+     */
     makePanel(w: number, h: number): THREE.Mesh {
         return new THREE.Mesh(
             new THREE.PlaneGeometry(w, h),
             new THREE.MeshBasicMaterial({
                 transparent: true,
-                side: THREE.DoubleSide,
+                side: THREE.FrontSide,
             })
         );
     }

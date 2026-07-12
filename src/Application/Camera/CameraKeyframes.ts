@@ -37,10 +37,18 @@ export const keys: { [key in CameraKey]: CameraKeyframe } = {
         position: new THREE.Vector3(0, 5200, -9000),
         focalPoint: new THREE.Vector3(0, 600, 0),
     },
-    // Just inside the door. The default, and the shot that has to sell the place.
+    // Just inside the door, pulled back and up over the bao's shoulder. The
+    // shot that has to sell the place — wide enough (with the hall's 58° lens)
+    // that the counter, the neon AND the cart all land in the first frame,
+    // which the old close-up never managed. The focal point is the bao's head
+    // at its spawn; the follow camera takes over from exactly here.
+    // Height tuned by screenshot: 2000 was a god's-eye view of the tabletops;
+    // 1350 puts the lens just over the bao's shoulder (~21° down), which is
+    // the messenger-site angle, and low enough that the counter and the neon
+    // fill the frame instead of the floor.
     hall: {
-        position: new THREE.Vector3(0, 1700, -2400),
-        focalPoint: new THREE.Vector3(0, 1450, 2000),
+        position: new THREE.Vector3(-300, 1350, -2700),
+        focalPoint: new THREE.Vector3(-300, 500, -1100),
     },
     // Sat down at the tea table, teapot within reach.
     table: {
