@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment';
 import Application from '../Application';
 import Resources from '../Utils/Resources';
 
@@ -12,16 +11,42 @@ import Resources from '../Utils/Resources';
  * is the opposite of how the Blender layout reads. Everything is in millimetres,
  * matching the camera keyframes.
  *
- * The greybox ships with real materials and real lights. Once the scene is baked
- * this class swaps to a single MeshBasicMaterial + lightmap, the way the upstream
- * room works — the lights below are scaffolding, not the final look.
+ * The room is BAKED. There is not a single light in this scene, and there is not
+ * a single lit material: every mesh is a MeshBasicMaterial reading one lightmap,
+ * and the shadow under the counter, the pink wash where the neon meets the wall
+ * and the warm pool under each lamp are all just pixels in that image. A path
+ * tracer worked them out once on a GPU (tools/bake.sbatch); the browser only has
+ * to look them up. It is how the upstream room and the shop this is modelled on
+ * both work — cheaper AND better looking, which is a trade you rarely get.
+ *
+ * The corollary, which bites: nothing in here responds to light any more. Moving
+ * a prop does not change how it is lit, and a new prop arrives unlit until the
+ * scene is baked again.
  */
+/**
+ * The neon does NOT read the bake.
+ *
+ * It still lights the room in Blender — the pink wash across the ceiling is baked
+ * bounce, and it has to be. But a tube bright enough to throw that light blows
+ * straight through the top of an 8-bit JPEG, so in the atlas the sign itself is a
+ * clipped white rectangle: the shop's name, rendered in the one colour a neon
+ * sign cannot be. So the tubes get flat colour in the browser instead, and the
+ * glow around them stays baked. Bounce from the bake, hue from here.
+ */
+const NEON: { [name: string]: number } = {
+    neonDimSum: 0xff479a,
+    neonSumDim: 0x4dffc7,
+    neonYumCha: 0x4dffc7,
+};
+
 export default class Parlor {
     application: Application;
     scene: THREE.Scene;
     resources: Resources;
 
     model: THREE.Group;
+    /** The one material the whole parlor shares. */
+    material: THREE.MeshBasicMaterial;
     /** Every named mesh in the glb, so props can be found without traversing. */
     meshes: { [name: string]: THREE.Mesh };
     fan: THREE.Object3D | undefined;
@@ -33,100 +58,33 @@ export default class Parlor {
         this.meshes = {};
 
         this.setModel();
-        this.setEnvironment();
-        this.setLights();
-    }
-
-    /**
-     * Something for the metal to reflect.
-     *
-     * A metallic material has no diffuse colour — all it can show you is its
-     * surroundings. With no environment map there is nothing to reflect, so every
-     * metal renders BLACK: the brass lampshades came out as black discs and the
-     * soup pot as a black tin, while Cycles showed them gold because a path tracer
-     * has the actual room to bounce off. This is the single most common way a
-     * model that looked right in Blender arrives broken in the browser.
-     *
-     * Dimmed hard — RoomEnvironment is a bright white studio, and at full strength
-     * it floods the parlor with exactly the flat fill light the palette was
-     * rebuilt to get rid of. It is here to feed the reflections, not to light the
-     * room. All of this goes away once the scene is baked.
-     */
-    setEnvironment() {
-        const pmrem = new THREE.PMREMGenerator(this.application.renderer.instance);
-        const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        this.scene.environment = env;
-
-        this.model.traverse((child) => {
-            if (child instanceof THREE.Mesh) {
-                const mat = child.material as THREE.MeshStandardMaterial;
-                if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = 0.25;
-            }
-        });
-
-        pmrem.dispose();
     }
 
     setModel() {
         const loaded = this.resources.items.gltfModel.parlorModel;
+        const texture = this.resources.items.texture.parlorTexture;
+
+        // glTF stores UVs with the origin at the top; Blender writes them from the
+        // bottom. Without flipY=false the entire bake lands upside down — and it
+        // looks plausible enough at a glance to waste an hour on.
+        texture.flipY = false;
+        texture.encoding = THREE.sRGBEncoding;
+
+        this.material = new THREE.MeshBasicMaterial({ map: texture });
         this.model = loaded.scene;
 
         this.model.traverse((child) => {
             if (child instanceof THREE.Mesh) {
                 this.meshes[child.name] = child;
-                child.castShadow = false;
-                child.receiveShadow = false;
+                const neon = NEON[child.name];
+                child.material = neon
+                    ? new THREE.MeshBasicMaterial({ color: neon })
+                    : this.material;
             }
         });
 
         this.fan = this.model.getObjectByName('ceilingFan');
         this.scene.add(this.model);
-    }
-
-    /**
-     * Scaffolding light, matched to the Blender lighting the palette was judged
-     * against — same lamp positions, same colours, same near-black ambient.
-     *
-     * The ambient is deliberately almost nothing. A generous ambient term is what
-     * made the first pass look like a showroom: it fills the shadows, and with no
-     * darks left the neon has nothing to burn against. Every useful photon in here
-     * comes from a lamp, a sign, or the open door.
-     *
-     * This is temporary. Once the scene is baked these all go away and the room
-     * becomes one MeshBasicMaterial + a lightmap, the way upstream works.
-     */
-    setLights() {
-        this.scene.add(new THREE.AmbientLight(0xffe9d2, 0.14));
-
-        // Blender (x, y, z) -> three (x, z, -y). Same three hanging lamps.
-        const lamps: [number, number, number][] = [
-            [-1950, 2700, -400],
-            [600, 2700, 100],
-            [2150, 2700, 1400],
-        ];
-        for (const [x, y, z] of lamps) {
-            const bulb = new THREE.PointLight(0xffd0a0, 0.55, 7000, 2);
-            bulb.position.set(x, y, z);
-            this.scene.add(bulb);
-        }
-
-        // Daylight through the front door (-Z). The only cool light in the room,
-        // and what stops the amber interior reading as a broken white balance.
-        const door = new THREE.PointLight(0xb0cfff, 0.45, 9000, 2);
-        door.position.set(0, 1100, -2700);
-        this.scene.add(door);
-
-        // The neon lights the wall it hangs on. Without this the signs are glowing
-        // stickers — the giveaway that a scene has emission but no bounce.
-        const neon: [number, number, number, number][] = [
-            [0, 2740, 2730, 0xff479a],   // 點心, back wall
-            [3260, 2200, -1000, 0x4dffc7], // 飲茶, side wall
-        ];
-        for (const [x, y, z, colour] of neon) {
-            const glow = new THREE.PointLight(colour, 0.5, 4500, 2);
-            glow.position.set(x, y, z);
-            this.scene.add(glow);
-        }
     }
 
     /** Find a mesh by the name it carries in the glb. */

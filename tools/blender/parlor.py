@@ -561,6 +561,40 @@ def render_views(names, samples=48, res=(960, 540)):
             obj.hide_render = False
 
 
+def use_gpu():
+    """Point Cycles at a GPU if this node has one.
+
+    Baking is the one job here that genuinely wants a GPU. Note this is NOT the
+    same question as "can we screenshot the 3D scene" — that one needs an X server
+    and a GPU does not help. Cycles goes through CUDA/OptiX and needs no display
+    at all, so it runs happily on a headless compute node.
+
+    On CPU, 114 objects at 1024px / 16 spp took 40 minutes. That is both too slow
+    to iterate on and rude to run on a login node.
+    """
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except KeyError:
+        return False
+
+    for backend in ("OPTIX", "CUDA"):
+        try:
+            prefs.compute_device_type = backend
+            prefs.get_devices()
+            found = [d for d in prefs.devices if d.type == backend]
+            if not found:
+                continue
+            for d in prefs.devices:
+                d.use = d.type == backend
+            print(f"[parlor] cycles on {backend}: {', '.join(d.name for d in found)}")
+            return True
+        except Exception as exc:
+            print(f"[parlor] {backend} unavailable ({exc})")
+
+    print("[parlor] no GPU found — baking on CPU, this will be slow")
+    return False
+
+
 def bake(size=2048, samples=128):
     """Bake the Cycles lighting into one texture atlas.
 
@@ -581,7 +615,7 @@ def bake(size=2048, samples=128):
     """
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
+    scene.cycles.device = "GPU" if use_gpu() else "CPU"
     scene.cycles.samples = samples
 
     scene.render.bake.use_pass_direct = True
@@ -618,11 +652,16 @@ def bake(size=2048, samples=128):
 
     bpy.ops.object.bake(type="COMBINED")
 
+    # JPEG, not PNG. A 2048 bake is ~4 MB as PNG and under 1 as JPEG, and this
+    # ships in the git repo and over the wire to every visitor. There is no alpha
+    # to lose, and lightmap gradients are exactly what JPEG is good at.
     os.makedirs(OUT_MODEL, exist_ok=True)
-    path = os.path.join(OUT_MODEL, "baked_parlor.png")
+    path = os.path.join(OUT_MODEL, "baked_parlor.jpg")
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 92
     img.filepath_raw = path
-    img.file_format = "PNG"
-    img.save()
+    img.file_format = "JPEG"
+    img.save_render(path)
     print(f"[parlor] baked -> {path} ({os.path.getsize(path) / 1e6:.2f} MB)")
 
     # Pull the image nodes back out before export. Leave them in and the glTF

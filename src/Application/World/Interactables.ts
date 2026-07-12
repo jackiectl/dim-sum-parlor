@@ -46,7 +46,7 @@ export default class Interactables {
     blockers: THREE.Object3D[];
 
     hovered: Interactable | undefined;
-    /** Original emissive per mesh, so a highlight can be undone exactly. */
+    /** Original tint per mesh, so a highlight can be undone exactly. */
     saved: Map<THREE.Mesh, THREE.Color>;
 
     enabled: boolean;
@@ -193,19 +193,40 @@ export default class Interactables {
         }
     }
 
+    /**
+     * Tint a hotspot under the cursor.
+     *
+     * Two material types have to work here, and they highlight differently. Before
+     * the bake the scene is MeshStandardMaterial, which has an `emissive` channel
+     * to push. After the bake it is MeshBasicMaterial + a lightmap — and Basic has
+     * NO emissive at all, so the old code silently did nothing and every hotspot
+     * quietly stopped lighting up. Basic does have `color`, which multiplies the
+     * map, so warming that up gives the same read.
+     */
     paint(item: Interactable, on: boolean) {
         for (const mesh of this.highlightMeshes(item)) {
-            const mat = mesh.material as THREE.MeshStandardMaterial;
-            if (!mat || !mat.emissive) continue;
+            const mat = mesh.material as THREE.MeshStandardMaterial &
+                THREE.MeshBasicMaterial;
+            if (!mat) continue;
+
+            const channel: THREE.Color | undefined = mat.emissive ?? mat.color;
+            if (!channel) continue;
 
             if (on) {
-                if (!this.saved.has(mesh)) this.saved.set(mesh, mat.emissive.clone());
-                mat.emissive.copy(HOVER_EMISSIVE);
-                mat.emissiveIntensity = 0.35;
+                if (!this.saved.has(mesh)) this.saved.set(mesh, channel.clone());
+                if (mat.emissive) {
+                    mat.emissive.copy(HOVER_EMISSIVE);
+                    mat.emissiveIntensity = 0.35;
+                } else {
+                    // Basic: `color` multiplies the baked map, so lift it toward
+                    // the highlight rather than replacing it — replacing would
+                    // throw the bake away and the prop would go flat orange.
+                    channel.copy(this.saved.get(mesh)!).lerp(HOVER_EMISSIVE, 0.45);
+                }
             } else {
                 const prev = this.saved.get(mesh);
-                if (prev) mat.emissive.copy(prev);
-                mat.emissiveIntensity = 1;
+                if (prev) channel.copy(prev);
+                if (mat.emissive) mat.emissiveIntensity = 1;
             }
         }
     }

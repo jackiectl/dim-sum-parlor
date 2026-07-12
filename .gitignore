@@ -6,3 +6,6 @@ package-lock.json
 public/
 # Blender preview renders — reproducible from tools/blender/parlor.py
 tools/blender/preview/
+
+# Slurm bake logs
+tools/bake-*.log

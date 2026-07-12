@@ -13,6 +13,13 @@ const sources: Resource[] = [
         path: 'models/Parlor/parlor.glb',
     },
     {
+        // Every photon in the parlor, worked out once by a path tracer and stored
+        // as pixels. The scene has no lights (tools/bake.sbatch).
+        name: 'parlorTexture',
+        type: 'texture',
+        path: 'models/Parlor/baked_parlor.jpg',
+    },
+    {
         name: 'mouseDown',
         type: 'audio',
         path: 'audio/mouse/mouse_down.mp3',
