@@ -3,8 +3,22 @@
 3D 站. 上层 `personal_website/CLAUDE.md` 和全局 `~/.claude/CLAUDE.md` 自动加载, 这里不重复,
 只写本仓库特有的. 冲突时以本文件为准.
 
-- **仓库**: `jackiectl/dim-sum-parlor`, 默认分支 `master`. `upstream` = `henryjeff/portfolio-website`.
+- **仓库**: `jackiectl/dim-sum-parlor`. `upstream` = `henryjeff/portfolio-website`.
 - **域名**: `jackiectl.com` (未买). 先部署 Vercel, 拿到域名后在 Vercel 后台绑定, **代码不用改**.
+
+## 0. 分支模型 ★ 用户 2026-07-11 定的
+
+**两条长期分支, 一个阶段一条. 没有 `master`** (本地 `master` 已改名为 `monitor`, 远端从来没有 master).
+
+| 分支 | 内容 | 状态 |
+|---|---|---|
+| **`monitor`** ← 默认分支 | 阶段一: Henry 的 90 年代房间 + 我们自己的 DSP-OS 桌面 | ✅ 已 push (`4bcb7d7`), tag `v1-monitor` |
+| **`dim-sum`** | 阶段二: Ramen-Shop 式的点心茶楼 | 从 `monitor` 开出, 目前内容相同, 等改造 |
+
+用户明确说 **"Vercel 切换分支部署就按几下按钮"**, 所以不采用"master=线上 + feature 分支"的常规模型.
+→ **Vercel 的 Production Branch 由用户手动切**. 现在指向 `monitor`; 点心店做好了就切到 `dim-sum`.
+→ **两条分支不需要互相 merge**. 阶段二是重做场景, 不是渐进改动.
+   但 `src/inner/` (DSP-OS) 和 `src/data/profile.json` (内容层) 是**共用资产**, 值得从 `monitor` cherry-pick 过去.
 
 ---
 
