@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import profile from '../data/profile.json';
 import {
     ArcadeIcon,
+    BooksIcon,
     BriefcaseIcon,
     ComputerIcon,
     DocIcon,
     MailIcon,
+    MusicIcon,
     ScrollIcon,
     SoupIcon,
+    SportsIcon,
     SteamerIcon,
     TeapotIcon,
 } from './os/icons';
@@ -343,6 +346,73 @@ export const Credits: React.FC = () => (
     </div>
 );
 
+export const Coursework: React.FC = () => (
+    <div className="page">
+        <h1>Coursework</h1>
+        <hr />
+        {profile.coursework.map((c) => (
+            <div key={c.school}>
+                <h2>{c.school}</h2>
+                <p className="lede">{c.when}</p>
+                <ul className="courses">
+                    {c.items.map((item) => (
+                        <li key={item}>{item}</li>
+                    ))}
+                </ul>
+            </div>
+        ))}
+        <p className="pending">{profile.labels.coursework_more}</p>
+    </div>
+);
+
+export const Music: React.FC = () => (
+    <div className="page">
+        <h1>Music</h1>
+        <p className="lede">{profile.music.course}</p>
+        <hr />
+        <p>{profile.music.org}</p>
+        <p>{profile.music.note}</p>
+
+        {profile.music.tracks.length === 0 ? (
+            <article className="pending">
+                <h2>{profile.labels.music_none}</h2>
+            </article>
+        ) : (
+            profile.music.tracks.map((t: any) => (
+                <article key={t.file}>
+                    <h2>{t.title}</h2>
+                    {t.note && <p className="lede">{t.note}</p>}
+                    {/* Relative to /os/, so it resolves on any host. */}
+                    <audio controls preload="none" src={`../audio/music/${t.file}`}>
+                        <a href={`../audio/music/${t.file}`}>Download {t.title}</a>
+                    </audio>
+                </article>
+            ))
+        )}
+    </div>
+);
+
+export const Sports: React.FC = () => (
+    <div className="page">
+        <h1>Sports</h1>
+        <hr />
+        {profile.sports.note && <p>{profile.sports.note}</p>}
+        {profile.sports.items.length === 0 ? (
+            <article className="pending">
+                <h2>{profile.labels.sports_none}</h2>
+                <p>The icon is on the desktop, so the gap is visible.</p>
+            </article>
+        ) : (
+            profile.sports.items.map((s: any, i: number) => (
+                <article key={i}>
+                    <h2>{s.title}</h2>
+                    <p>{s.detail}</p>
+                </article>
+            ))
+        )}
+    </div>
+);
+
 /** First thing on the screen. A 3D room is a big ask — offer the plain door out. */
 export const Welcome: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const site = profile.links.find((l) => l.label === 'Website');
@@ -431,6 +501,33 @@ export const APPS: AppDef[] = [
         body: <Showcase initial="publications" />,
         w: 1000,
         h: 720,
+    },
+    {
+        id: 'coursework',
+        title: 'Coursework — 功課',
+        label: 'Coursework',
+        icon: BooksIcon,
+        body: <Coursework />,
+        w: 880,
+        h: 640,
+    },
+    {
+        id: 'music',
+        title: 'Music — 音樂',
+        label: 'Music',
+        icon: MusicIcon,
+        body: <Music />,
+        w: 860,
+        h: 560,
+    },
+    {
+        id: 'sports',
+        title: 'Sports — 運動',
+        label: 'Sports',
+        icon: SportsIcon,
+        body: <Sports />,
+        w: 760,
+        h: 460,
     },
     {
         id: 'contact',

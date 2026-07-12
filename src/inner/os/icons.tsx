@@ -109,6 +109,43 @@ export const BriefcaseIcon: React.FC<IconProps> = (p) => (
     </Svg>
 );
 
+export const BooksIcon: React.FC<IconProps> = (p) => (
+    <Svg {...p}>
+        <rect x="4" y="6" width="6" height="21" fill="#a63f3f" />
+        <rect x="11" y="4" width="6" height="23" fill="#3f6fa6" />
+        <rect x="18" y="8" width="5" height="19" fill="#c9a227" />
+        <rect x="24" y="10" width="5" height="17" fill="#4f8f6a" />
+        <rect x="4" y="11" width="6" height="2" fill="#f4f4ef" />
+        <rect x="11" y="9" width="6" height="2" fill="#f4f4ef" />
+        <rect x="2" y="27" width="28" height="3" fill="#7a6a52" />
+    </Svg>
+);
+
+export const MusicIcon: React.FC<IconProps> = (p) => (
+    <Svg {...p}>
+        <rect x="3" y="7" width="26" height="18" rx="2" fill="#5c5c6a" />
+        <rect x="6" y="10" width="20" height="9" fill="#2b2b34" />
+        <circle cx="11" cy="14.5" r="3" fill="#c8c8c0" />
+        <circle cx="21" cy="14.5" r="3" fill="#c8c8c0" />
+        <rect x="11" y="13.5" width="10" height="2" fill="#c8c8c0" />
+        <rect x="8" y="21" width="16" height="2" fill="#f0c674" />
+    </Svg>
+);
+
+export const SportsIcon: React.FC<IconProps> = (p) => (
+    <Svg {...p}>
+        <circle cx="16" cy="16" r="12" fill="#d97d3c" />
+        <path d="M4 16 h24" stroke="#5c3a1c" strokeWidth="1.6" fill="none" />
+        <path d="M16 4 v24" stroke="#5c3a1c" strokeWidth="1.6" fill="none" />
+        <path
+            d="M7 8 Q16 16 7 24 M25 8 Q16 16 25 24"
+            stroke="#5c3a1c"
+            strokeWidth="1.6"
+            fill="none"
+        />
+    </Svg>
+);
+
 export const MailIcon: React.FC<IconProps> = (p) => (
     <Svg {...p}>
         <rect x="3" y="8" width="26" height="17" fill="#f4f4ef" />
