@@ -86,10 +86,16 @@ const sources: Resource[] = [
     },
     {
         // Upstream looped an office room-tone bed here — fan hum, HVAC, noise by
-        // design. Replaced with a written loop (see tools/make_music.py).
+        // design. This is Jackie's own PAT 200 beat instead (tools/make_loop.py).
+        //
+        // Ogg where we can get it: MP3 carries encoder padding, and a browser that
+        // ignores the LAME header will drop a gap into the loop every 52 seconds —
+        // survivable under ambient pads, not under a downbeat.
         name: 'music',
         type: 'audio',
-        path: 'audio/atmosphere/parlor.mp3',
+        path: `audio/atmosphere/parlor-loop.${
+            new Audio().canPlayType('audio/ogg; codecs=vorbis') ? 'ogg' : 'mp3'
+        }`,
     },
     {
         name: 'ccType',
