@@ -365,6 +365,65 @@ export const Coursework: React.FC = () => (
     </div>
 );
 
+/**
+ * A track, behind a door.
+ *
+ * Nobody asked to be blasted with electronic music by a portfolio site. Clicking
+ * the speaker gets you a warning, not a kick drum; the <audio> element only mounts
+ * once someone has actually said yes.
+ */
+const Track: React.FC<{ track: any }> = ({ track }) => {
+    const [state, setState] = useState<'idle' | 'asking' | 'playing'>('idle');
+    const src = `../audio/music/${track.file}`;
+
+    return (
+        <article>
+            <h2>{track.title}</h2>
+            {track.note && <p className="lede">{track.note}</p>}
+
+            {state === 'idle' && (
+                <button className="speaker" onClick={() => setState('asking')}>
+                    <span className="horn">🔊</span> Play
+                </button>
+            )}
+
+            {state === 'asking' && (
+                <div className="confirm">
+                    <p>
+                        <b>Are you sure?</b> This was made in a class about making
+                        things loud.
+                    </p>
+                    <ul>
+                        <li>Turn the volume down first. Down a bit more.</li>
+                        <li>
+                            In public? Headphones. The person next to you did not
+                            sign up for this.
+                        </li>
+                        <li>
+                            There is a teapot in the room. It will not save you.
+                        </li>
+                    </ul>
+                    <div className="btn-row">
+                        <button onClick={() => setState('playing')}>
+                            Yes, play it
+                        </button>
+                        <button onClick={() => setState('idle')}>
+                            On second thought, no
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {state === 'playing' && (
+                // Relative to /os/, so it resolves on any host.
+                <audio controls autoPlay src={src}>
+                    <a href={src}>Download {track.title}</a>
+                </audio>
+            )}
+        </article>
+    );
+};
+
 export const Music: React.FC = () => (
     <div className="page">
         <h1>Music</h1>
@@ -379,14 +438,7 @@ export const Music: React.FC = () => (
             </article>
         ) : (
             profile.music.tracks.map((t: any) => (
-                <article key={t.file}>
-                    <h2>{t.title}</h2>
-                    {t.note && <p className="lede">{t.note}</p>}
-                    {/* Relative to /os/, so it resolves on any host. */}
-                    <audio controls preload="none" src={`../audio/music/${t.file}`}>
-                        <a href={`../audio/music/${t.file}`}>Download {t.title}</a>
-                    </audio>
-                </article>
+                <Track key={t.file} track={t} />
             ))
         )}
     </div>
@@ -517,8 +569,8 @@ export const APPS: AppDef[] = [
         label: 'Music',
         icon: MusicIcon,
         body: <Music />,
-        w: 860,
-        h: 560,
+        w: 880,
+        h: 680,
     },
     {
         id: 'sports',
