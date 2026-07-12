@@ -99,6 +99,16 @@ export const ArcadeIcon: React.FC<IconProps> = (p) => (
     </Svg>
 );
 
+export const BriefcaseIcon: React.FC<IconProps> = (p) => (
+    <Svg {...p}>
+        <rect x="11" y="5" width="10" height="4" fill="#7a6a52" />
+        <rect x="13" y="7" width="6" height="2" fill="#c8c8c0" />
+        <rect x="3" y="9" width="26" height="17" fill="#9a8563" />
+        <rect x="3" y="15" width="26" height="3" fill="#7a6a52" />
+        <rect x="14" y="14" width="4" height="5" fill="#e4d9bd" />
+    </Svg>
+);
+
 export const MailIcon: React.FC<IconProps> = (p) => (
     <Svg {...p}>
         <rect x="3" y="8" width="26" height="17" fill="#f4f4ef" />

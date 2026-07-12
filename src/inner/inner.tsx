@@ -1,16 +1,29 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import profile from '../data/profile.json';
-import { APPS, AppDef, CV_URL } from './apps';
+import { APPS, AppDef, CV_URL, Welcome } from './apps';
 import Window, { WindowState } from './os/Window';
 import './inner.css';
 
 const CASCADE = 34;
 
-/** Deep link: /os/#research boots with that window already open. */
-const bootApp = (): AppDef | undefined => {
+/** Shown on boot. Has no desktop icon — it is a greeting, not an app. */
+const WELCOME: AppDef = {
+    id: 'welcome',
+    title: 'Welcome — 歡迎光臨',
+    label: 'Welcome',
+    icon: APPS[0].icon,
+    body: null,
+    w: 800,
+    h: 560,
+};
+
+const ALL = [...APPS, WELCOME];
+
+/** Deep link: /os/#research boots with that window already open instead. */
+const bootApp = (): AppDef => {
     const hash = window.location.hash.replace('#', '');
-    return APPS.find((a) => a.id === hash);
+    return APPS.find((a) => a.id === hash) || WELCOME;
 };
 
 const Desktop: React.FC = () => {
@@ -60,10 +73,9 @@ const Desktop: React.FC = () => {
         [top]
     );
 
-    // Open the deep-linked window once, on boot.
+    // Boot with one window already up: the deep-linked app, or the greeting.
     useEffect(() => {
-        const app = bootApp();
-        if (app) open(app);
+        open(bootApp());
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -125,7 +137,7 @@ const Desktop: React.FC = () => {
             </div>
 
             {windows.map((w) => {
-                const app = APPS.find((a) => a.id === w.id)!;
+                const app = ALL.find((a) => a.id === w.id)!;
                 return (
                     <Window
                         key={w.id}
@@ -139,7 +151,11 @@ const Desktop: React.FC = () => {
                         onMove={(id, x, y) => patch(id, { x, y })}
                         onResize={(id, width, h) => patch(id, { w: width, h })}
                     >
-                        {app.body}
+                        {w.id === 'welcome' ? (
+                            <Welcome onClose={() => close('welcome')} />
+                        ) : (
+                            app.body
+                        )}
                     </Window>
                 );
             })}
@@ -197,7 +213,7 @@ const Desktop: React.FC = () => {
                             className={w.minimized ? '' : 'active'}
                             onClick={() => taskbarClick(w)}
                         >
-                            {APPS.find((a) => a.id === w.id)!.label}
+                            {ALL.find((a) => a.id === w.id)!.label}
                         </button>
                     ))}
                 </div>

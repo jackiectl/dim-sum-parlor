@@ -129,6 +129,16 @@
             "detail": "Proteogenic k-mer tokenization yields interpretable, parameter-free genome encodings that plug into both classical statistics and pretrained sequence models (Evo, ESM, ProtT5). Abundance-weighted community embeddings, leakage-safe features, permutation tests and honest cross-validation."
         }
     ],
+    "experience": [
+        {
+            "id": "E1",
+            "role": "Full-Stack Developer, Internship",
+            "org": "Mars Asia — Global IT Service Center",
+            "when": "2024 — 2025",
+            "hook": "Kept a global company talking to itself through a platform migration.",
+            "detail": "Full-stack development on WeCom (企业微信) in JavaScript, Node.js and Vue.js, supporting the internal communication and workflow tools the company runs on: API implementation, interface development, data migration, and information retrieval across internal service platforms. Built automated workflows that held operational continuity during the system migration."
+        }
+    ],
     "publications": [],
     "skills": [
         {
@@ -237,6 +247,7 @@
     "labels": {
         "timeline_more": "To be continued · 敬請期待",
         "research_more": "More steamers on the next cart · 敬請期待",
-        "publications_none": "In preparation."
+        "publications_none": "In preparation.",
+        "experience_more": "Next role, next cart · 敬請期待"
     }
 }

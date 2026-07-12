@@ -74,13 +74,13 @@ export class AmbienceAudio extends AudioSource {
     constructor(manager: AudioManager) {
         super(manager);
         UIEventBus.on('loadingScreenDone', () => {
-            this.poolKey = this.manager.playAudio('office', {
-                volume: 1,
+            this.poolKey = this.manager.playAudio('music', {
+                volume: 0.2,
                 loop: true,
                 randDetuneScale: 0,
                 filter: {
                     type: 'lowpass',
-                    frequency: 1000,
+                    frequency: 8000,
                 },
             });
             this.manager.playAudio('startup', {
@@ -114,12 +114,20 @@ export class AmbienceAudio extends AudioSource {
         // calculate distance to origin
         const distance = Math.sqrt(x * x + y * y + z * z);
 
-        const freq = this.mapValues(distance, 0, 10000, 100, 22000);
+        // Lean into the monitor and the music dulls and drops back, the way music
+        // does when you stop listening to it and start reading. Pull away and the
+        // room opens up again. Upstream drove the filter to near-zero here, which
+        // is what turned the bed into a hum.
+        const freq = this.mapValues(distance, 1200, 10000, 900, 14000);
+        const volume = this.mapValues(distance, 1200, 10000, 0.1, 0.24);
 
-        const volume = this.mapValues(distance, 1200, 10000, 0, 0.2);
-        const volumeClamped = Math.min(Math.max(volume, 0.05), 0.1);
-
-        this.manager.setAudioFilterFrequency(this.poolKey, freq - 3000);
-        this.manager.setAudioVolume(this.poolKey, volumeClamped);
+        this.manager.setAudioFilterFrequency(
+            this.poolKey,
+            Math.min(Math.max(freq, 700), 16000)
+        );
+        this.manager.setAudioVolume(
+            this.poolKey,
+            Math.min(Math.max(volume, 0.08), 0.24)
+        );
     }
 }
