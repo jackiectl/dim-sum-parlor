@@ -4,8 +4,9 @@ import { motion } from 'framer-motion';
 import UIEventBus from '../EventBus';
 
 // Upstream pointed you at a CRT to click into. There is no CRT here — the parlor
-// is read by picking things up, so the prompt has to name the things.
-const HELP_TEXT = 'Click the cart, the menu, the teapot · 點一點';
+// is read by picking things up, so the prompt has to name the things. Drag comes
+// first: it is the invisible affordance, and the camera answers it everywhere now.
+const HELP_TEXT = 'Drag to look around · click the cart, the menu, the teapot · 點一點';
 
 type HelpPromptProps = {};
 

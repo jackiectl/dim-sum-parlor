@@ -355,6 +355,62 @@ bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # �
 `Parlor.ts` 里给烘焙 atlas 开了 `getMaxAnisotropy()`. 一行, 现代 GPU 上几乎免费.
 (注意: **SwiftShader 不一定实现它**, 所以 `tools/shoot.js` 的截图**验证不了这条** —— 得看真 GPU.)
 
+### ★ 夜景霓虹化 + 交互补全 (2026-07-12 下午, 用户点名对齐 Ramen-Shop 品质)
+
+用户三点要求: ① 画质对齐 Ramen Shop (霓虹赛博) ② hover/drag 补全 ③ 点进去有内容 + 退出机制.
+Ramen-Shop-main/ 被用户放进了本文件夹 —— **已加 .gitignore (铁律 0), 只读学习**.
+
+**从 Ramen 源码学到的配方 (已全部落地, 无一行代码复制):**
+
+| Ramen 的做法 | 我们的落地 |
+|---|---|
+| OrbitControls **常开** + 每 zone 一组 min/max 角度/距离夹紧 | `Camera.ts` 的 `ORBIT` 表: 停靠方位角 ±az / 极角 ±pol / 距离 mm. r137 的 OrbitControls 支持跨 ±π 环绕窗口 (本房间大多数机位朝 +Z = θ≈π, 必须靠这个) |
+| gsap 飞行中 disable rotate/zoom, 到位后再上夹紧 | TWEEN 飞行中 `controls.enabled=false`, `park()` 时算球坐标设窗口 |
+| pointerdown/up 位置差 ±10% 判 click vs drag | 已有更好的 (像素距离 DRAG_SLOP), 保留 |
+| 双 composer 选择性 bloom + **SMAAPass 收尾** | SMAA 已补 —— **composer 会绕过 canvas MSAA, `antialias:true` 在有 composer 时完全无效**, 这是之前锯齿的真因 |
+| **Reflector 湿地** (opacity ~0.04 overlay) | three 自带 Reflector + 改 fragmentShader 加 opacity uniform (7%, 半分辨率). 加了 `renderingBloom` 门: bloom pass 里跳过反射渲染, 否则一帧渲 4 遍场景 |
+| 屏幕 = uTime 动画 ShaderMaterial + progress 交叉淡化 | 暂未用 (水牌是静态 CanvasTexture, 够用) |
+| fps 阶梯降级 (关反射→停视频→关 bloom) | 未做, 见下一步 |
+
+**夜景烘焙的坑 (第二次烘焙才对):**
+
+1. **深色底板上, 绝对色标的 ramp = 迷彩**. surf_wall 的 blotch ramp 原来是为米色墙写死的
+   绝对颜色 (0.44/0.67), 在 0.10 的夜墙上比底色亮 4-6 倍 → 墙全是霉斑.
+   **改成 rgb 的倍数** (×0.62 / ×1.45). 乘法 dirt ramp 同理要收敛到 1 附近.
+2. **裸灯带 (无字霓虹) 在 three 里也不能读烘焙** —— 和字招牌同一个 8-bit clip 问题.
+   `Parlor.ts` 新增 `STRIPS` 表: 名字前缀 `neonStrip*` → 平色 MeshBasicMaterial + BLOOM_LAYER.
+3. 曝光: 夜景烘焙诚实地暗, combine shader 里 `baseTexture * 1.12` 补了 1/3 档.
+4. 蒸汽/hover 色都要跟着夜景重调: 蒸汽透明度砍半 + 冷灰 (深底上白雾=白漆),
+   hover 高亮从橙改电青 0x7fe7ff.
+
+**交互层新增 (全部数据驱动, 铁律 B):**
+
+- **内页**: 停在 cart 时点单个笼 (`orderedBaskets[i]` + 笼卡) → `projectDetail` 事件 →
+  `ParlorUI.tsx` 的霓虹玻璃 sheet, 内容 = profile.json 的 `detail` 字段. 关闭: ×/点罩层/Esc.
+- **退出链**: sheet 开 → Esc 关 sheet (capture 阶段拦截, 镜头不动); sheet 关 → Esc 回大堂;
+  任何非 hall zone 显示 "← 返 大堂" 按钮 (`cameraZone` 事件驱动).
+- **彩蛋**: 蒸笼塔点击 = `.sum(dim=-1)` 塌缩 (缩放 steamerStack empty 的 y) + toast;
+  三笼展示点心 hover 报名字, 点击列队小跳; 汤锅盖点击掀盖再弹回.
+- 事件总线新增: `cameraZone` / `projectDetail` / `toast` / `backToHall`.
+
+**踩过的非显然坑:**
+
+1. 🔴 **webpack CopyPlugin 的 static/ 是编译时快照** —— sbatch 烘焙完成晚于最后一次热编译,
+   dev server 一直 serve 旧贴图, 截图看着"烘焙没生效". **烘焙落盘后要 touch 一个 src 文件
+   或重启 dev server** (touch 有时也不够 —— CopyPlugin 不 watch static/, 重启最稳).
+2. 🔴 **framer-motion 6 嵌套 exit**: AnimatePresence 要等所有退出后代动画完成才卸载,
+   嵌套两层 exit 有卡死风险 —— 内层不要写 exit, 外层罩层的淡出足够.
+3. 🔴 **SwiftShader 下一切动画时间膨胀**: framer-motion 钳制每帧 delta (~33ms), 1fps 软渲染下
+   0.25s 的动画要 5-8s 墙钟 (实测 6.6s). **headless 里"动画没完成"不是 bug**,
+   probe 一律用 waitForFunction 轮询, 不要用固定 sleep 判定.
+4. `#ui` 全屏 div 会吃掉 canvas 的拖拽; LoadingScreen 的 start 已把它设为 pointer-events:none,
+   新加的可点 UI (back 按钮/sheet) 各自 `pointer-events:auto`. `#webgl` 改为 auto (index.html).
+5. 两个 GPU bake 都在 engin1/spgpu (A40): 2048px/160spp + 176 mesh ≈ **22 分钟**.
+   nmasoud_owned1 的分区没有 GPU (用户问过 "扔到 neda?" —— 不行, arph 无 GPU 节点).
+
+**验证工具**: `tools/probe-interactions.js` —— puppeteer 驱动真实事件流:
+drag 环绕 → 点笼开 sheet → Esc×2 退出链 → 蒸笼塌缩, 全程收集 console error.
+
 ### ⬜ 下一步
 
 骨架和美术都到位了. 剩下的:

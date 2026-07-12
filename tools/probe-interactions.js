@@ -114,15 +114,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('[probe] detail sheet open:', sheetOpen);
 
     // -- 3. Escape: close sheet, then walk home -------------------------------
-    // The wait is long because SwiftShader runs ~5 fps and framer-motion clamps
-    // its per-frame delta, so a 0.25 s exit animation takes ~3-4 s headless.
-    // Verified 2026-07-12: opacity decays to zero and the node unmounts; on a
-    // real GPU it exits on time. Do not read a shorter wait's failure as a bug.
+    // Poll, don't sleep: SwiftShader runs ~1 fps and framer-motion clamps its
+    // per-frame delta, so the 0.25 s exit animation takes 5-8 s of wall clock
+    // headless (measured 6.6 s on 2026-07-12). On a real GPU it exits on time.
     await page.keyboard.press('Escape');
-    await sleep(5000);
-    const sheetClosed = await page.evaluate(
-        () => !document.querySelector('.detail-sheet')
-    );
+    const sheetClosed = await page
+        .waitForFunction(() => !document.querySelector('.detail-sheet'), {
+            timeout: 30000,
+            polling: 500,
+        })
+        .then(() => true)
+        .catch(() => false);
     const stillAtCart = await page.evaluate(
         () => window.Application.camera.currentKeyframe
     );
