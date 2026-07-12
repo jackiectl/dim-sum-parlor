@@ -195,13 +195,17 @@ export default class World {
             });
         }
 
-        // The newspaper rack — the way out to the 2D site.
+        // The newspaper rack — the way out to the 2D site. Through the veil,
+        // same tab: a portfolio is one place with two rooms, not two sites.
         const papers = p.getAll('rackPaper');
         if (papers.length) {
             i.register({
                 objects: papers,
                 label: 'Read more · 報紙架',
-                onClick: () => window.open('https://jackiectl.github.io', '_blank'),
+                onClick: () =>
+                    UIEventBus.dispatch('leaveTo', {
+                        href: 'https://jackiectl.github.io',
+                    }),
             });
         }
 
@@ -221,9 +225,59 @@ export default class World {
     setEscape() {
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') this.camera.toHall();
+
+            // In a reading zone the arrows page — the cataloger's-desk gesture.
+            // Out in the hall they still belong to the bao's feet, so there is
+            // no zone where an arrow key does nothing.
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                if (this.camera.currentKeyframe === CameraKey.CART) {
+                    e.preventDefault();
+                    this.content.nextCart();
+                } else if (this.camera.currentKeyframe === CameraKey.MENU) {
+                    e.preventDefault();
+                    this.content.nextMenu();
+                }
+            }
         });
         // The on-screen way out — same walk, for people who never touch Esc.
         UIEventBus.on('backToHall', () => this.camera.toHall());
+
+        this.setNav();
+    }
+
+    /**
+     * The § bar. Click a section and the bao RUNS there — A* through the
+     * furniture — and the camera flies to the reading shot when it arrives.
+     * The reference site teleports its lens between walls; we have a customer
+     * on the floor, and a customer walks.
+     */
+    setNav() {
+        // Where the bao stands for each section: clear floor, out of the shot.
+        const STANDS: { [zone: string]: [number, number] } = {
+            cart: [-1050, -1050],
+            menu: [-2150, 500],
+            counter: [900, 1250],
+            table: [1650, -500],
+            mahjong: [2150, 550],
+        };
+
+        UIEventBus.on('navSection', ({ zone }: { zone: string }) => {
+            if (zone === 'hall') {
+                this.character.cancelWalk();
+                this.camera.toHall();
+                return;
+            }
+            const stand = STANDS[zone];
+            if (!stand) return;
+
+            // Watch the walk from the follow camera, wherever we parked.
+            if (this.camera.currentKeyframe !== CameraKey.HALL) {
+                this.camera.transition(CameraKey.HALL, 800);
+            }
+            this.character.walkTo(stand[0], stand[1], () =>
+                this.camera.transition(zone as CameraKey, 1100)
+            );
+        });
     }
 
     /**

@@ -330,6 +330,86 @@ body {
     box-shadow: 0 0 22px rgba(57, 214, 255, 0.5);
 }
 
+/* The § bar — bottom centre, one chip per section, cataloger's-desk style. */
+
+.parlor-nav {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 105;
+    pointer-events: auto;
+    display: flex;
+    gap: 6px;
+    padding: 7px 10px;
+    background: rgba(8, 12, 16, 0.78);
+    border: 1px solid rgba(57, 214, 255, 0.35);
+    border-radius: 6px;
+    box-shadow: 0 0 18px rgba(57, 214, 255, 0.15);
+    backdrop-filter: blur(6px);
+    max-width: calc(100vw - 32px);
+    overflow-x: auto;
+}
+
+.parlor-nav-item {
+    pointer-events: auto;
+    padding: 6px 11px;
+    background: transparent;
+    color: #b9c7cf;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font: 500 12.5px/1.2 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.parlor-nav-item:hover {
+    color: #e9f4f0;
+    border-color: rgba(57, 214, 255, 0.4);
+}
+
+.parlor-nav-item.active {
+    color: #ffe9f3;
+    background: rgba(255, 91, 166, 0.14);
+    border-color: rgba(255, 91, 166, 0.75);
+    box-shadow: 0 0 12px rgba(255, 91, 166, 0.3);
+}
+
+.parlor-nav-n {
+    color: #39d6ff;
+    margin-right: 6px;
+    font-weight: 600;
+}
+
+.parlor-nav-exit {
+    border-left: 1px solid rgba(233, 244, 240, 0.15);
+    border-radius: 0 4px 4px 0;
+    color: #8fa3ad;
+}
+
+/* The veil between the 2D and 3D rooms. */
+
+.veil {
+    position: fixed;
+    inset: 0;
+    z-index: 220;
+    background: #04060a;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+.veil-in {
+    opacity: 1;
+    transition: opacity 0.9s ease;
+}
+
+.veil-out {
+    opacity: 1;
+    pointer-events: auto;
+}
+
 .parlor-toast {
     position: fixed;
     left: 50%;

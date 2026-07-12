@@ -97,10 +97,15 @@ const LoadingScreen: React.FC<LoadingProps> = () => {
     // node, so the parlor can only be seen by driving a headless browser, and a
     // headless run has nobody to press the button. Also what the screenshot tool
     // in tools/shoot.js uses.
+    //
+    // ?from=2d is the same shortcut for a human: a visitor stepping over from
+    // the 2D site arrives behind the veil (see ParlorUI) and should walk
+    // straight in, not meet a fake BIOS.
     useEffect(() => {
         if (!doneLoading) return;
-        if (!new URLSearchParams(window.location.search).has('autostart')) return;
-        const timer = setTimeout(start, 1200);
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has('autostart') && !params.has('from')) return;
+        const timer = setTimeout(start, params.has('from') ? 300 : 1200);
         return () => clearTimeout(timer);
     }, [doneLoading, start]);
 

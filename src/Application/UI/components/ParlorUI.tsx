@@ -170,10 +170,11 @@ export const Onboarding: React.FC = () => {
         // On mount, not on 'loadingScreenDone': this component only exists
         // because that event already fired (the whole ParlorUI mounts on it),
         // so subscribing here would be waiting for a train that has left.
-        const auto = new URLSearchParams(window.location.search).has(
-            'autostart'
-        );
-        if (!auto) setStep(0);
+        // ?autostart is the screenshot rig; ?from=2d is a visitor stepping
+        // over from the 2D site, who has seen a website before and should
+        // land straight on the floor.
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has('autostart') && !params.has('from')) setStep(0);
     }, []);
 
     return (
@@ -215,6 +216,12 @@ export const Onboarding: React.FC = () => {
                                     <a
                                         className="onboard-alt"
                                         href="https://jackiectl.github.io"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            UIEventBus.dispatch('leaveTo', {
+                                                href: 'https://jackiectl.github.io',
+                                            });
+                                        }}
                                     >
                                         Rather not? Classic 2D site ↗
                                     </a>
@@ -279,12 +286,101 @@ export const Onboarding: React.FC = () => {
     );
 };
 
+/**
+ * The § bar — the cataloger's-desk idea, translated. Always on screen, one
+ * chip per section; the active one is whichever zone the camera is in or
+ * flying to. Click = the bao runs there (World does the pathfinding). The
+ * right-hand chip is the exit to the 2D site, through the veil.
+ */
+const SECTIONS: { n: string; label: string; zone: string }[] = [
+    { n: '§1', label: 'Hall · 大堂', zone: 'hall' },
+    { n: '§2', label: 'Projects · 點心車', zone: 'cart' },
+    { n: '§3', label: 'About · 水牌', zone: 'menu' },
+    { n: '§4', label: 'Papers · 靚湯', zone: 'counter' },
+    { n: '§5', label: 'Contact · 茶壺', zone: 'table' },
+    { n: '§6', label: 'Credits · 麻雀', zone: 'mahjong' },
+];
+
+export const NavBar: React.FC = () => {
+    const [zone, setZone] = useState('hall');
+
+    useEffect(() => {
+        UIEventBus.on('cameraZone', (key: string) => setZone(key));
+    }, []);
+
+    return (
+        <motion.nav
+            className="parlor-nav"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.4 }}
+        >
+            {SECTIONS.map((s) => (
+                <button
+                    key={s.zone}
+                    className={
+                        'parlor-nav-item' + (zone === s.zone ? ' active' : '')
+                    }
+                    onClick={() =>
+                        UIEventBus.dispatch('navSection', { zone: s.zone })
+                    }
+                >
+                    <span className="parlor-nav-n">{s.n}</span>
+                    {s.label}
+                </button>
+            ))}
+            <button
+                className="parlor-nav-item parlor-nav-exit"
+                onClick={() =>
+                    UIEventBus.dispatch('leaveTo', {
+                        href: 'https://jackiectl.github.io',
+                    })
+                }
+            >
+                2D site ↗
+            </button>
+        </motion.nav>
+    );
+};
+
+/**
+ * The veil — the black breath between the two rooms of this portfolio.
+ *
+ * Outbound: 'leaveTo' fades it in, then the location changes under cover.
+ * Inbound: arriving with ?from=2d starts BLACK and lifts, so stepping out of
+ * the 2D site never shows a loading flash. (The 2D site links here with
+ * jackiectl.com/?from=2d; ?from also implies autostart in LoadingScreen.)
+ */
+export const Veil: React.FC = () => {
+    const [mode, setMode] = useState<'in' | 'out' | 'none'>(() =>
+        new URLSearchParams(window.location.search).has('from') ? 'in' : 'none'
+    );
+
+    useEffect(() => {
+        UIEventBus.on('leaveTo', ({ href }: { href: string }) => {
+            setMode('out');
+            window.setTimeout(() => {
+                window.location.href = href;
+            }, 520);
+        });
+        // Lift the arrival veil once the first frames are behind it.
+        const t = window.setTimeout(() => {
+            setMode((m) => (m === 'in' ? 'none' : m));
+        }, 900);
+        return () => window.clearTimeout(t);
+    }, []);
+
+    return <div className={`veil veil-${mode}`} />;
+};
+
 const ParlorUI: React.FC = () => (
     <>
         <BackToHall />
         <ProjectDetail />
         <Toast />
         <Onboarding />
+        <NavBar />
+        <Veil />
     </>
 );
 

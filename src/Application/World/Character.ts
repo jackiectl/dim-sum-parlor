@@ -67,6 +67,10 @@ export default class Character {
     frozen: boolean;
     walkPhase: number;
 
+    /** Waypoints the bao is walking on its own, front of array first. */
+    autoPath: THREE.Vector2[] | null;
+    onArrive: (() => void) | null;
+
     constructor() {
         this.application = new Application();
         this.scene = this.application.scene;
@@ -78,6 +82,8 @@ export default class Character {
         this.heading = Math.PI; // facing the counter, like anyone walking in
         this.frozen = false;
         this.walkPhase = 0;
+        this.autoPath = null;
+        this.onArrive = null;
 
         this.group = new THREE.Group();
         this.body = new THREE.Group();
@@ -237,6 +243,110 @@ export default class Character {
     }
 
     // ------------------------------------------------------------------
+    // Pathfinding — the nav bar's "run there for me"
+    // ------------------------------------------------------------------
+
+    /**
+     * Walk to a point on the floor by the shortest clear route.
+     *
+     * A* over a coarse grid of the floor plan, obstacles inflated by the bao's
+     * own radius. The room is 6.6 x 5.6 m with six pieces of furniture — the
+     * whole search space is ~700 cells, so there is nothing clever here, and
+     * nothing clever is needed. Any manual key press cancels the errand.
+     */
+    walkTo(x: number, z: number, onArrive?: () => void) {
+        const CELL = 220;
+        const nx = Math.floor((ROOM.x * 2) / CELL);
+        const nz = Math.floor((ROOM.zMax - ROOM.zMin) / CELL);
+        const toWorld = (ix: number, iz: number) =>
+            new THREE.Vector2(
+                -ROOM.x + (ix + 0.5) * CELL,
+                ROOM.zMin + (iz + 0.5) * CELL
+            );
+        const blocked = (ix: number, iz: number): boolean => {
+            const p = toWorld(ix, iz);
+            for (const b of BOXES) {
+                if (
+                    Math.abs(p.x - b.x) < b.hx + RADIUS &&
+                    Math.abs(p.y - b.z) < b.hz + RADIUS
+                )
+                    return true;
+            }
+            for (const c of CIRCLES) {
+                if (Math.hypot(p.x - c.x, p.y - c.z) < c.r + RADIUS) return true;
+            }
+            return false;
+        };
+        const cellOf = (wx: number, wz: number): [number, number] => [
+            THREE.MathUtils.clamp(Math.floor((wx + ROOM.x) / CELL), 0, nx - 1),
+            THREE.MathUtils.clamp(Math.floor((wz - ROOM.zMin) / CELL), 0, nz - 1),
+        ];
+
+        const start = cellOf(this.group.position.x, this.group.position.z);
+        const goal = cellOf(x, z);
+
+        // A*, 8-way, no cutting corners past a blocked cell.
+        const key = (ix: number, iz: number) => iz * nx + ix;
+        const open: [number, number, number][] = [[...start, 0]]; // ix, iz, g
+        const came = new Map<number, number>();
+        const gScore = new Map<number, number>([[key(...start), 0]]);
+        const h = (ix: number, iz: number) =>
+            Math.hypot(ix - goal[0], iz - goal[1]);
+
+        let found = false;
+        while (open.length) {
+            let best = 0;
+            for (let i = 1; i < open.length; i++) {
+                const fa = open[i][2] + h(open[i][0], open[i][1]);
+                const fb = open[best][2] + h(open[best][0], open[best][1]);
+                if (fa < fb) best = i;
+            }
+            const [cx, cz, g] = open.splice(best, 1)[0];
+            if (cx === goal[0] && cz === goal[1]) {
+                found = true;
+                break;
+            }
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dz = -1; dz <= 1; dz++) {
+                    if (!dx && !dz) continue;
+                    const ix = cx + dx;
+                    const iz = cz + dz;
+                    if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+                    if (blocked(ix, iz)) continue;
+                    // Diagonals may not squeeze between two blocked cells.
+                    if (dx && dz && (blocked(cx + dx, cz) || blocked(cx, cz + dz)))
+                        continue;
+                    const ng = g + Math.hypot(dx, dz);
+                    const k = key(ix, iz);
+                    if (ng < (gScore.get(k) ?? Infinity)) {
+                        gScore.set(k, ng);
+                        came.set(k, key(cx, cz));
+                        open.push([ix, iz, ng]);
+                    }
+                }
+            }
+        }
+        if (!found) return; // goal buried in furniture — nav config error, not runtime
+
+        // Rebuild, drop the start cell, and walk the exact target at the end.
+        const cells: THREE.Vector2[] = [];
+        let k = key(...goal);
+        while (k !== key(...start)) {
+            cells.unshift(toWorld(k % nx, Math.floor(k / nx)));
+            k = came.get(k)!;
+        }
+        cells.push(new THREE.Vector2(x, z));
+
+        this.autoPath = cells;
+        this.onArrive = onArrive ?? null;
+    }
+
+    cancelWalk() {
+        this.autoPath = null;
+        this.onArrive = null;
+    }
+
+    // ------------------------------------------------------------------
     // Simulation
     // ------------------------------------------------------------------
 
@@ -285,7 +395,12 @@ export default class Character {
             if (this.keys[1]) intent.y -= 1;
             if (this.keys[2]) intent.x -= 1;
             if (this.keys[3]) intent.x += 1;
-            if (intent.lengthSq() > 0) intent.normalize();
+            if (intent.lengthSq() > 0) {
+                intent.normalize();
+                // Hands on the wheel beat the chauffeur: a key press cancels
+                // whatever errand the nav bar sent the bao on.
+                this.cancelWalk();
+            }
         }
 
         // Rotate intent by the camera's heading: forward is where you look.
@@ -299,6 +414,28 @@ export default class Character {
             (intent.x * cos + intent.y * sin) * SPEED,
             (intent.y * cos - intent.x * sin) * SPEED
         );
+
+        // An errand overrides the (empty) manual intent: steer at the next
+        // waypoint at full walk speed, in WORLD space — no camera involved.
+        if (this.autoPath && !this.frozen) {
+            const p = this.group.position;
+            const next = this.autoPath[0];
+            const dist = Math.hypot(next.x - p.x, next.y - p.z);
+            const arriveRadius = this.autoPath.length > 1 ? 160 : 90;
+            if (dist < arriveRadius) {
+                this.autoPath.shift();
+                if (!this.autoPath.length) {
+                    const done = this.onArrive;
+                    this.cancelWalk();
+                    if (done) done();
+                }
+            } else {
+                wish.set(
+                    ((next.x - p.x) / dist) * SPEED,
+                    ((next.y - p.z) / dist) * SPEED
+                );
+            }
+        }
 
         // Frame-rate-independent chase (the abeto trick): same feel at any fps.
         const chase = 1 - Math.pow(1 - ACCEL, dt * 60);

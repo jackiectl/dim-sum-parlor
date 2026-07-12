@@ -460,6 +460,34 @@ drag 环绕 → 点笼开 sheet → Esc×2 退出链 → 蒸笼塌缩, 全程收
   一律轮询, 不用固定 sleep.
 - 烘焙升 4096/192: A40 上 ~45-60 分钟.
 
+### ★ § 导航栏 + A* 寻路 + 2D↔3D 转场 (2026-07-12 深夜, 对齐 wangyq.me/3d)
+
+**学习来源**: wangyq.me/3d ("the cataloger's desk", Astro + three, 抓 `_astro/app.*.js`
+722KB bundle 逐段读). 它的交互模型: **纯相机站点 (无小人)**, ←/→ = 上/下一个 section
+(环形), Esc = 关闭/跳过 intro, Enter = 打开该区第一个可读物, W/S/A/D = 站内视角微调
+(划到边缘自动进下一区), hash 路由 + history.pushState, 底部 § 导航, "back to the
+catalog ↗" 同页跳回 2D. 我们有小人, 所以把"传送"升级成"跑过去".
+
+**落地:**
+- **§ 导航栏** (`ParlorUI.NavBar`): §1-§6 + "2D site ↗", active 跟 `cameraZone` 事件.
+  点击 → `navSection` 事件 → World 查 `STANDS` 表 → **包仔 A* 寻路跑到站位, 到位后
+  相机自动飞进阅读机位**. 手动按键随时抢回控制权 (cancelWalk).
+- **A***: `Character.walkTo` — 220mm 网格 (~28×24), 家具障碍 + 半径膨胀, 8 向
+  (禁切角), 全室 <700 格无需任何优化. 站位点必须避开障碍膨胀圈 (STANDS 表注释).
+- **←/→ 翻页**: 阅读区里箭头翻推车页/水牌页 (大堂里箭头依然是脚).
+- **转场 veil**: 出站 (`leaveTo` 事件, 報紙架/导航栏/引导页共用) 黑幕 0.5s 后同页跳
+  2D 站; 入站 `?from=2d` = 黑幕揭开直接进店 (LoadingScreen 视同 autostart 300ms,
+  Onboarding 跳过). **2D 侧还没加回链** (等 jackiectl.com 买好、Vercel 切到 dim-sum
+  分支后再加, 否则链到空域名).
+
+**坑:**
+- 🔴 **puppeteer `waitForFunction` 默认 rAF 轮询, SwiftShader 下会饿死** —— 同一谓词
+  手动 `sleep+evaluate` 轮询立刻就过. probe 里一律手动轮询.
+- 重启 dev server 时 `pkill -f webpack` 会误杀自己 (命令串含模式), 改用
+  `/proc/*/cwd` 精确匹配工作目录再 kill.
+- nav probe 实测: §2 → 包仔走到 (-1098,-1047) vs 站位 (-1050,-1050), 相机自动进
+  cart, ArrowRight 翻页 0→1, veil-out 挂类 ✓, 零 console error.
+
 ### ⬜ 下一步
 
 骨架和美术都到位了. 剩下的:
