@@ -42,6 +42,8 @@ float perlin2d(vec2 P) {
   return 2.3 * n_xy;
 }
 
+uniform float uOpacity;
+
 void main() {
   vec2 uv = vUv * uUvFrequency;
   uv.y -= uTime * uTimeFrequency;
@@ -54,5 +56,8 @@ void main() {
   perlin *= 0.6;
   perlin = min(perlin, 1.0);
 
-  gl_FragColor = vec4(uColor, perlin);
+  // uOpacity, added downstream: the plume over a steamer basket has to be
+  // fainter than the one over the stack, and a ShaderMaterial ignores
+  // material.opacity entirely — alpha is whatever the fragment says it is.
+  gl_FragColor = vec4(uColor, perlin * uOpacity);
 }

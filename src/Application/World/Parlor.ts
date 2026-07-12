@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import Application from '../Application';
 import Resources from '../Utils/Resources';
+import { BLOOM_LAYER } from '../Renderer';
 
 /**
  * The dim sum hall itself — geometry from tools/blender/parlor.py.
@@ -154,6 +155,10 @@ export default class Parlor {
             const inward = new THREE.Vector3(-pos.x, 0, -pos.z).normalize();
             quad.position.copy(pos).addScaledVector(inward, 25);
             quad.lookAt(pos.clone().addScaledVector(inward, 1000));
+
+            // The lettering is the only thing in the building that blooms. The
+            // wall glow is baked; this is the halo in the lens.
+            quad.layers.enable(BLOOM_LAYER);
 
             this.scene.add(quad);
         }

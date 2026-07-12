@@ -6,6 +6,7 @@ import AudioManager from '../Audio/AudioManager';
 import Parlor from './Parlor';
 import Interactables from './Interactables';
 import Content from './Content';
+import Steam from './Steam';
 
 /**
  * The parlor and everything you can do in it.
@@ -27,6 +28,7 @@ export default class World {
     parlor: Parlor;
     interactables: Interactables;
     content: Content;
+    steam: Steam;
     audioManager: AudioManager;
 
     constructor() {
@@ -39,6 +41,7 @@ export default class World {
             this.parlor = new Parlor();
             this.interactables = new Interactables();
             this.content = new Content(this.parlor);
+            this.steam = new Steam(this.parlor);
             this.audioManager = new AudioManager();
 
             this.setHotspots();
@@ -148,6 +151,7 @@ export default class World {
     update() {
         if (this.parlor) this.parlor.update();
         if (this.content) this.content.update();
+        if (this.steam) this.steam.update();
         if (this.audioManager) this.audioManager.update();
     }
 }

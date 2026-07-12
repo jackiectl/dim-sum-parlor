@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass';
+import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader';
 import Application from './Application';
 import Sizes from './Utils/Sizes';
 import Camera from './Camera/Camera';
@@ -9,6 +14,25 @@ import screenVert from './Shaders/screen/vertex.glsl';
 // @ts-ignore
 import screenFrag from './Shaders/screen/fragment.glsl';
 import Time from './Utils/Time';
+
+/** Objects on this layer bloom. Everything else is masked out. */
+export const BLOOM_LAYER = 1;
+
+/**
+ * Selective bloom.
+ *
+ * The glow the neon throws onto the wall is baked and cannot move — it is pixels
+ * in a JPEG. But a real tube also blooms in the LENS, and that part has to happen
+ * at render time or the sign stays flat no matter how close you walk to it.
+ *
+ * The scene cannot simply be run through a bloom pass, because bloom takes
+ * everything bright, and after the bake the marble and the porcelain are bright.
+ * The whole room would haze over. So the frame is drawn twice: once with
+ * everything that is NOT neon painted black, which leaves only the tubes to bloom,
+ * and once normally — then the two are added. Standard three practice, and the
+ * reason the pass needs a layer rather than a threshold.
+ */
+const DARK = new THREE.MeshBasicMaterial({ color: 0x000000 });
 
 export default class Renderer {
     application: Application;
@@ -27,6 +51,12 @@ export default class Renderer {
         [uniform: string]: THREE.IUniform<any>;
     };
 
+    bloomLayer: THREE.Layers;
+    bloomComposer: EffectComposer;
+    finalComposer: EffectComposer;
+    /** Materials parked while their mesh is blacked out for the bloom pass. */
+    stashed: { [uuid: string]: THREE.Material | THREE.Material[] };
+
     constructor() {
         this.application = new Application();
         this.time = this.application.time;
@@ -36,8 +66,86 @@ export default class Renderer {
         this.overlayScene = this.application.overlayScene;
         this.camera = this.application.camera;
 
+        this.stashed = {};
+        this.bloomLayer = new THREE.Layers();
+        this.bloomLayer.set(BLOOM_LAYER);
+
         this.setInstance();
+        this.setComposers();
     }
+
+    setComposers() {
+        const { width, height } = this.sizes;
+
+        // Pass one: neon only, on black.
+        const bloom = new UnrealBloomPass(
+            new THREE.Vector2(width, height),
+            0.85, // strength — enough to haze, not enough to smear the letters
+            0.6, // radius
+            0.0 // threshold: 0, because the mask already decided what glows
+        );
+        this.bloomComposer = new EffectComposer(this.instance);
+        this.bloomComposer.renderToScreen = false;
+        this.bloomComposer.addPass(new RenderPass(this.scene, this.camera.instance));
+        this.bloomComposer.addPass(bloom);
+
+        // Pass two: the room, plus that.
+        const combine = new ShaderPass(
+            new THREE.ShaderMaterial({
+                uniforms: {
+                    baseTexture: { value: null },
+                    bloomTexture: { value: this.bloomComposer.renderTarget2.texture },
+                },
+                vertexShader: `
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform sampler2D baseTexture;
+                    uniform sampler2D bloomTexture;
+                    varying vec2 vUv;
+                    void main() {
+                        // Additive: light adds to a scene, it does not replace it.
+                        gl_FragColor = texture2D(baseTexture, vUv)
+                                     + texture2D(bloomTexture, vUv);
+                    }
+                `,
+                defines: {},
+            }),
+            'baseTexture'
+        );
+        combine.needsSwap = true;
+
+        this.finalComposer = new EffectComposer(this.instance);
+        this.finalComposer.addPass(new RenderPass(this.scene, this.camera.instance));
+        this.finalComposer.addPass(combine);
+
+        // Put sRGB back on the end. A composer renders through LINEAR render
+        // targets, and renderer.outputEncoding only ever applied to the direct
+        // render it just replaced — so without this the linear buffer is handed to
+        // the screen as if it were already sRGB, and the whole parlor comes out
+        // muddy and about two stops dark. It is the standard tax on adding
+        // post-processing to a scene that did not have any.
+        this.finalComposer.addPass(new ShaderPass(GammaCorrectionShader));
+    }
+
+    /** Black out everything that is not on the bloom layer. */
+    darken = (obj: THREE.Object3D) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || this.bloomLayer.test(obj.layers)) return;
+        this.stashed[obj.uuid] = mesh.material;
+        mesh.material = DARK;
+    };
+
+    restore = (obj: THREE.Object3D) => {
+        const parked = this.stashed[obj.uuid];
+        if (!parked) return;
+        (obj as THREE.Mesh).material = parked;
+        delete this.stashed[obj.uuid];
+    };
 
     setInstance() {
         this.instance = new THREE.WebGLRenderer({
@@ -110,6 +218,11 @@ export default class Renderer {
 
         this.overlayInstance.setSize(this.sizes.width, this.sizes.height);
         this.overlayInstance.setPixelRatio(Math.min(this.sizes.pixelRatio, 2));
+
+        if (this.bloomComposer) {
+            this.bloomComposer.setSize(this.sizes.width, this.sizes.height);
+            this.finalComposer.setSize(this.sizes.width, this.sizes.height);
+        }
     }
 
     update() {
@@ -118,7 +231,14 @@ export default class Renderer {
             this.uniforms.u_time.value = Math.sin(this.time.current * 0.01);
         }
 
-        this.instance.render(this.scene, this.camera.instance);
+        // Neon on black, blurred...
+        this.scene.traverse(this.darken);
+        this.bloomComposer.render();
+        this.scene.traverse(this.restore);
+
+        // ...then the room, with that added back on top.
+        this.finalComposer.render();
+
         this.cssInstance.render(this.cssScene, this.camera.instance);
         this.overlayInstance.render(this.overlayScene, this.camera.instance);
         this.overlay.position.copy(this.camera.instance.position);
