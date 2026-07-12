@@ -80,6 +80,21 @@ export default class Parlor {
         texture.flipY = false;
         texture.encoding = THREE.sRGBEncoding;
 
+        // Anisotropic filtering, and the floor is the whole reason.
+        //
+        // Default anisotropy is 1, which means a surface seen at a grazing angle
+        // gets sampled from a mip level chosen for its WORST-compressed axis — so
+        // the floor, which runs away from the camera and is squashed to almost
+        // nothing vertically on screen, is read from a mip so small the terrazzo
+        // averages into wet concrete. It baked correctly, it rendered correctly in
+        // Cycles, and it still arrived as mush: the detail was lost in the SAMPLER,
+        // not in the texture.
+        //
+        // This is the fix for it, it is one line, and it is nearly free on any GPU
+        // made this decade. Nothing about a bigger atlas would have helped.
+        texture.anisotropy =
+            this.application.renderer.instance.capabilities.getMaxAnisotropy();
+
         this.material = new THREE.MeshBasicMaterial({ map: texture });
         this.model = loaded.scene;
 

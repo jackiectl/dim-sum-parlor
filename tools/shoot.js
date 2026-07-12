@@ -38,7 +38,10 @@ function arg(name, fallback) {
 const URL = arg('url', 'http://141.211.192.50:8099');
 const ZONES = arg('zones', 'hall,cart,menu,counter,table').split(',');
 const STRESS = parseInt(arg('stress', '0'), 10);
-const SIZE = { width: 1280, height: 720 };
+/** --size 390x844 to see what a phone sees. Portrait is where the FOV maths bites. */
+const [SW, SH] = arg('size', '1280x720').split('x').map(Number);
+const SIZE = { width: SW, height: SH };
+const TAG = arg('tag', '');
 
 (async () => {
     const browser = await puppeteer.launch({
@@ -98,6 +101,32 @@ const SIZE = { width: 1280, height: 720 };
     console.log('[shoot] menu boards :', report.menuBoards);
     console.log('[shoot] gl renderer :', report.renderer);
 
+    // What a frame actually costs.
+    //
+    // renderer.info resets on EVERY render() call, and the last thing the composer
+    // does is a fullscreen quad — so reading it straight gives "1 draw call" and a
+    // very wrong sense of relief. Turn autoReset off, reset once, let exactly one
+    // frame go by, and read the accumulated total across both composer passes.
+    const cost = await page.evaluate(
+        () =>
+            new Promise((resolve) => {
+                const r = window.Application.renderer.instance;
+                r.info.autoReset = false;
+                r.info.reset();
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                        const { calls, triangles } = r.info.render;
+                        r.info.autoReset = true;
+                        resolve({ calls, triangles });
+                    })
+                );
+            })
+    );
+    console.log(
+        '[shoot] frame cost  :',
+        `${cost.calls} draw calls, ${cost.triangles} tris (bloom draws the scene twice)`
+    );
+
     fs.mkdirSync(OUT, { recursive: true });
 
     // --stress N pads the profile with N invented skill groups and N invented jobs.
@@ -142,9 +171,12 @@ const SIZE = { width: 1280, height: 720 };
         // SwiftShader is slow; give the tween and a few frames room to land.
         await new Promise((r) => setTimeout(r, 2500));
 
-        const file = path.join(OUT, `gl-${zone}.png`);
+        const file = path.join(OUT, `gl-${zone}${TAG}.png`);
         await page.screenshot({ path: file });
-        console.log(`[shoot] ${zone} -> ${file}`);
+        const fov = await page.evaluate(
+            () => +window.Application.camera.instance.fov.toFixed(1)
+        );
+        console.log(`[shoot] ${zone} -> ${file}  (fov ${fov}°)`);
 
         // The board pages, and the only way to see that the flow is right is to
         // turn it. Shoot every board, not just the first.

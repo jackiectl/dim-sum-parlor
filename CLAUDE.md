@@ -323,6 +323,38 @@ draw call 多一些, 值得.
    地板是近黑的绿色, 是为了**给霓虹一个暗底去顶**. 第一版把碎片调到接近白 + 加了红石子,
    确实是真实的水磨石, 但**整个地板亮起来跟招牌抢戏**, 把暗色调的意义全毁了.
 
+### 🔴🔴 烘焙前**必须 apply scale**, 否则 atlas 被分配得一塌糊涂 (2026-07-12, 最贵的一个坑)
+
+**症状**: 水磨石在 Cycles 里颗颗分明, 烤出来在浏览器里是**一滩湿水泥**.
+看起来 100% 像"贴图分辨率不够" —— 我因此把 atlas 从 2048 提到 4096, **烤了 80 分钟, 毫无改善**.
+
+**真因**: `smart_project` 在 **local space** 里展 UV. 而本文件里每个 prop 都是
+**单位图元 + 把真实尺寸放在 object scale 里** (见 `box()`).
+→ **在 local space 里, 6.6×5.6m 的地板和 4cm 的茶杯都是 1×1.**
+→ 展开器给了它们**一样大的 island**. 房间里有 **28 个茶杯**.
+→ 地板 / 墙 / 天花板 —— **你看得最久的三个面** —— 每个只拿到一个茶杯的贴图预算.
+
+**证据**: 把 atlas 缩图直接看一眼 —— 修之前**满屏一样大的方块**; 修之后大面积是
+墙/地/天花板的大 island, 茶杯缩成边角的小点.
+
+```python
+bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # ← 在 smart_project 之前
+```
+
+**这是 `SURFACES` 那条 (单位图元 + scale 在 object 上) 的同一个坑, 在第二个地方又咬了一次.**
+我甚至已经把警告写进 CLAUDE.md 了, 然后照样在 UV 展开这里踩进去.
+**以后凡是"某某按物体大小分配"的操作 (UV 展开 / 贴图坐标 / decimate / remesh), 先问一句: scale apply 了吗?**
+
+★ **别被"提高分辨率"骗了**: atlas 分配错了的话, **4096 一点用都没有** ——
+钱花在了 28 个茶杯上. 修好分配之后, **2048 可能就够了**.
+
+### 🔴 烘焙贴图要开各向异性过滤 (anisotropy)
+
+`texture.anisotropy` 默认是 **1**. 地板是**掠射角**看的 (往远处跑, 竖直方向被压扁),
+默认采样会去取一个**极小的 mip**, 于是地板细节被平均成糊状.
+`Parlor.ts` 里给烘焙 atlas 开了 `getMaxAnisotropy()`. 一行, 现代 GPU 上几乎免费.
+(注意: **SwiftShader 不一定实现它**, 所以 `tools/shoot.js` 的截图**验证不了这条** —— 得看真 GPU.)
+
 ### ⬜ 下一步
 
 骨架和美术都到位了. 剩下的:
@@ -331,8 +363,19 @@ draw call 多一些, 值得.
    `sbatch tools/bake.sbatch 4096 160` (约 15-25 分钟). **改材质也要重烤** (见上, 底色也在 atlas 里).
 2. ~~墙面没质感~~ ✅ 已做 (`SURFACES`).
 3. **移动端**: ✅ 已修两个真 bug (见下), 但**仍然没在真机上测过**.
-4. **性能**: 172 mesh 没 join, 且 bloom 每帧渲两遍场景. Ramen 是 join 成 5 个 atlas.
-   真卡了再优化 —— 但注意 **join 会丢 mesh 名字, 而热点全靠名字找** (见上).
+4. **性能**: 已实测 (`node tools/shoot.js --zones hall`) —— **630 draw call / 71k 三角形每帧**.
+   三角形数完全不是问题; 630 draw call 超出手机的常规预算 (~150), 桌面无所谓.
+   来源: 172 个 mesh 没 join, 再被 bloom **乘以 2** (bloom 要把整个场景涂黑再渲一遍).
+   缓解因素: 全场**同一个 MeshBasicMaterial + 同一张贴图**, 所以这 630 次调用之间
+   没有 shader/texture 切换, 单次很便宜.
+   **没有实测到卡顿之前不要动它** —— 而且 join 有两个坑:
+   - **join 会丢 mesh 名字**, 而热点/蒸汽/贴纸**全靠名字找** (`cart` `cartBasketLid*`
+     `menuFace` `teapotLid` `soupPotLid` `steamerLid` `mahjongTop` `rackPaper` `neon*` …)
+   - **join 了不同材质的物体, glTF 仍会按材质拆成多个 primitive** → draw call 一个不少.
+     真要 join, 必须**在烘焙之后**把 scenery 统一换成一个材质再 join
+     (烘焙之后材质不再携带任何视觉信息, 全在 atlas 里 —— 这是烘焙场景独有的自由).
+   `renderer.info` **每次 `render()` 都会重置**, 而 composer 最后一步是全屏 quad ——
+   直接读会得到 "1 draw call" 的假象. 要 `info.autoReset = false` + 隔一帧再读.
 5. **報紙架**指向 `jackiectl.github.io`. 买了 `jackiectl.com` 之后要改.
 6. 水牌只有一页 (bio + skills + experience + timeline 全塞一张). 内容多了要像推车那样分页.
 

@@ -1080,13 +1080,34 @@ def bake(size=2048, samples=128):
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     print(f"[parlor] baking {len(meshes)} meshes at {size}px / {samples} spp")
 
-    # One UV layout shared by everything. Every primitive comes out of Blender with
-    # its own UVs filling [0,1], so without this every object would be stacked on
-    # top of every other in the atlas and bake over each other.
     bpy.ops.object.select_all(action="DESELECT")
     for obj in meshes:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
+
+    # APPLY SCALE FIRST, or the atlas is misallocated in the most expensive way
+    # possible — and it looks fine, so nothing tells you.
+    #
+    # Every prop in this file is a UNIT primitive carrying its real size in the
+    # object SCALE (see box()). smart_project unwraps mesh data in LOCAL space, and
+    # in local space a 6.6 x 5.6 m floor and a 4 cm teacup are both exactly 1 x 1.
+    # So the unwrapper handed them the SAME island size: the floor, the walls and
+    # the ceiling — the three biggest surfaces in the room, and the ones you look at
+    # longest — were each getting the texel budget of one of the 28 teacups.
+    #
+    # The symptom was the terrazzo. It baked right and it rendered right in Cycles,
+    # and it still arrived in the browser as wet concrete, because its chips had
+    # perhaps three texels each to live in. It reads as a resolution problem and it
+    # is not one; a 4096 atlas spent this badly buys you nothing.
+    #
+    # This is the SAME trap the SURFACES comment warns about (unit primitive, size
+    # in the scale) turning up in a second place. Once the scale is in the vertices,
+    # smart_project packs by real area and the floor gets what the floor is worth.
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+
+    # One UV layout shared by everything. Every primitive comes out of Blender with
+    # its own UVs filling [0,1], so without this every object would be stacked on
+    # top of every other in the atlas and bake over each other.
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006)
