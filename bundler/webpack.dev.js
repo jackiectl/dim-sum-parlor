@@ -20,9 +20,14 @@ module.exports = merge(
         },
         devServer:
         {
-            host: 'local-ip',
+            // 0.0.0.0, not upstream's 'local-ip'. This is developed over VSCode
+            // remote on a cluster login node: 'local-ip' binds ONLY the LAN
+            // address, and the editor forwards ports over localhost, so the tab
+            // opens on a refused connection. Binding every interface serves both.
+            host: '0.0.0.0',
             port: portFinderSync.getPort(8080),
-            open: true,
+            // Nothing to open a browser onto from a headless node.
+            open: false,
             https: false,
             allowedHosts: 'all',
             hot: false,
