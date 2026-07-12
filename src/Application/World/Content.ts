@@ -45,6 +45,7 @@ export default class Content {
     lidLabels: THREE.Mesh[];
     cartPage: number;
     pages: Card[][];
+    rolling: boolean;
 
     teapotLid: THREE.Object3D | undefined;
     lidHome: number;
@@ -179,10 +180,54 @@ export default class Content {
         });
     }
 
-    /** Roll the next cart up. Pure texture swap — no geometry is created. */
+    /**
+     * Roll this cart away and bring the next one up.
+     *
+     * There is only ever one cart. It leaves frame, gets re-dressed from the JSON
+     * while nobody can see it, and rolls back in — so paging costs one texture
+     * swap and zero geometry, however many projects there turn out to be. Which is
+     * also just what a parlor does: the carts keep coming, and it is the same cart.
+     */
     nextCart() {
-        this.cartPage = (this.cartPage + 1) % this.pages.length;
-        this.paintCart();
+        if (this.rolling || this.pages.length < 2) return;
+        this.rolling = true;
+
+        const cart = this.parlor.model.getObjectByName('cart');
+        const movers = [cart, ...this.lidLabels].filter(Boolean) as THREE.Object3D[];
+        const homes = movers.map((m) => m.position.x);
+        const OUT = 1800; // far enough to clear the doorway of the shot
+
+        movers.forEach((m, i) => {
+            new TWEEN.Tween(m.position)
+                .to({ x: homes[i] - OUT }, 420)
+                .easing(TWEEN.Easing.Quadratic.In)
+                .start();
+        });
+
+        window.setTimeout(() => {
+            this.cartPage = (this.cartPage + 1) % this.pages.length;
+            this.paintCart();
+
+            movers.forEach((m, i) => {
+                m.position.x = homes[i] + OUT; // reappear from the other side
+                new TWEEN.Tween(m.position)
+                    .to({ x: homes[i] }, 640)
+                    .easing(TWEEN.Easing.Quadratic.Out)
+                    .onComplete(() => {
+                        if (i === 0) this.rolling = false;
+                    })
+                    .start();
+            });
+        }, 440);
+    }
+
+    /** "1 / 3" — so it is obvious there are more carts behind this one. */
+    cartLabel(): string {
+        const of = this.pages.length;
+        const n = this.cartPage + 1;
+        return of > 1
+            ? `Projects · 點心推車  ${n}/${of} — click for the next cart`
+            : 'Projects · 點心推車';
     }
 
     // ----------------------------------------------------------------------

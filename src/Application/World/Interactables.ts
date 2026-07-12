@@ -5,8 +5,12 @@ import Camera from '../Camera/Camera';
 export interface Interactable {
     /** Meshes that answer to this hotspot. Several may map to one action. */
     objects: THREE.Object3D[];
-    /** Shown in the hover label. Keep it short — it sits under the cursor. */
-    label: string;
+    /**
+     * Shown in the hover label. Keep it short — it sits under the cursor. A
+     * function if it changes: the cart's says which cart you are on, and there is
+     * no way to know that until you hover it.
+     */
+    label: string | (() => string);
     onClick: () => void;
     /** Meshes to tint on hover. Defaults to `objects`. */
     highlight?: THREE.Mesh[];
@@ -163,7 +167,8 @@ export default class Interactables {
 
         if (item) {
             this.paint(item, true);
-            this.labelEl.textContent = item.label;
+            this.labelEl.textContent =
+                typeof item.label === 'function' ? item.label() : item.label;
             this.labelEl.style.display = 'block';
             document.body.style.cursor = 'pointer';
         } else {

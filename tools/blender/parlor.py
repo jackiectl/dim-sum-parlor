@@ -74,22 +74,47 @@ LAYOUT = {
     # and it is the first thing you see through the door. The small line under it
     # is the punchline: a stack of steamers reduced along the last dimension.
     "neon": [
-        {"name": "neonDimSum", "pos": (0.0, -2.73, 2.74), "w": 1.4, "h": 0.40},
-        {"name": "neonSumDim", "pos": (0.0, -2.73, 2.40), "w": 1.1, "h": 0.14},
+        # 點心 — the shop sign, and the first thing through the door.
+        {"name": "neonDimSum", "pos": (0.0, -2.73, 2.74), "w": 1.4, "h": 0.40,
+         "mat": "neonPink", "emit": 9.0},
+        # .sum(dim=-1) — the punchline, in a cooler colour and deliberately dimmer,
+        # so it reads as a footnote under the sign rather than competing with it.
+        {"name": "neonSumDim", "pos": (0.0, -2.73, 2.40), "w": 1.1, "h": 0.14,
+         "mat": "neonJade", "emit": 5.0},
+        # 飲茶 — side wall.
         {"name": "neonYumCha", "pos": (3.26, 1.0, 2.20), "w": 0.85, "h": 0.28,
-         "rot": (0, 0, math.radians(90))},
+         "rot": (0, 0, math.radians(90)), "mat": "neonJade", "emit": 7.0},
     ],
 }
 
-# Greybox palette. Not final art — just enough contrast to read the blockout,
-# and to tell interactive props from scenery at a glance.
+# An old Hong Kong tea house, not a showroom. The greybox read as an IKEA display
+# because everything was the same near-white at the same roughness — the room had
+# no darks to push the neon against.
+#
+# Each entry is (base_colour, roughness, metallic). Rosewood is nearly black in
+# shadow and that is the point: it is what makes the brass and the porcelain and
+# the neon read at all.
 PALETTE = {
-    "shell": (0.62, 0.60, 0.57),      # floor, walls, ceiling
-    "wood": (0.45, 0.30, 0.19),       # counter, table, rack
-    "prop": (0.75, 0.72, 0.66),       # steamers, teapot, pot
-    "hot": (0.85, 0.24, 0.20),        # interactive: cart, menu, teapot, rack
-    "neon": (0.95, 0.35, 0.45),
-    "metal": (0.30, 0.31, 0.33),
+    # Shell
+    "wall": ((0.58, 0.50, 0.38), 0.90, 0.0),      # warm nicotine cream
+    "ceiling": ((0.52, 0.48, 0.42), 0.95, 0.0),
+    "floor": ((0.20, 0.23, 0.21), 0.55, 0.0),     # dark green terrazzo
+    # Timber — the parlor's dominant material
+    "wood": ((0.20, 0.09, 0.06), 0.60, 0.0),      # rosewood / 酸枝
+    "woodLight": ((0.46, 0.28, 0.15), 0.70, 0.0), # cart, stools — a lighter teak
+    "bamboo": ((0.74, 0.56, 0.30), 0.80, 0.0),    # steamer baskets
+    # Surfaces and vessels
+    "marble": ((0.83, 0.80, 0.74), 0.30, 0.0),    # counter and table tops
+    "porcelain": ((0.93, 0.92, 0.88), 0.25, 0.0), # cups, bowls, teapot
+    "brass": ((0.72, 0.54, 0.22), 0.30, 1.0),     # fittings, lamp shades
+    "steel": ((0.55, 0.56, 0.58), 0.40, 1.0),     # cart frame, wheels
+    # Accents
+    "red": ((0.55, 0.10, 0.09), 0.65, 0.0),       # lacquer red
+    "felt": ((0.09, 0.32, 0.20), 0.95, 0.0),      # the mahjong table
+    "paper": ((0.90, 0.84, 0.70), 0.95, 0.0),     # the menu board's face
+    # Neon. Emission is set per-sign at build time, not here.
+    "neonPink": ((1.00, 0.28, 0.55), 0.50, 0.0),
+    "neonJade": ((0.30, 1.00, 0.78), 0.50, 0.0),
 }
 
 
@@ -103,16 +128,31 @@ def reset_scene():
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "METERS"
 
+    # Blender's default world is a mid-grey dome that lights everything evenly from
+    # all sides. That flat ambient is exactly what made the greybox read as a
+    # showroom, and it leaves no darks for the neon to sit against. Nearly black —
+    # every photon in this room comes from a lamp, a sign, or the open door.
+    world = bpy.data.worlds.new("parlor")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.02, 0.02, 0.025, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+    scene.world = world
 
-def material(name, rgb, emit=0.0):
+
+def material(key, emit=0.0):
+    """One Blender material per palette entry, reused across every prop."""
+    name = f"m_{key}" + (f"_e{emit:g}" if emit else "")
     mat = bpy.data.materials.get(name)
     if mat:
         return mat
+
+    rgb, rough, metal = PALETTE[key]
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.75
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
     if emit:
         bsdf.inputs["Emission Color"].default_value = (*rgb, 1.0)
         bsdf.inputs["Emission Strength"].default_value = emit
@@ -121,11 +161,11 @@ def material(name, rgb, emit=0.0):
 
 def paint(obj, key, emit=0.0):
     obj.data.materials.clear()
-    obj.data.materials.append(material(f"m_{key}", PALETTE[key], emit))
+    obj.data.materials.append(material(key, emit))
     return obj
 
 
-def box(name, center, size, key="shell", rot=None, parent=None, emit=0.0):
+def box(name, center, size, key="wall", rot=None, parent=None, emit=0.0):
     """Axis-aligned box given its centre and full extents."""
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=center)
     obj = bpy.context.active_object
@@ -139,7 +179,7 @@ def box(name, center, size, key="shell", rot=None, parent=None, emit=0.0):
     return obj
 
 
-def cylinder(name, center, r, h, key="prop", verts=32, rot=None, parent=None, emit=0.0):
+def cylinder(name, center, r, h, key="porcelain", verts=32, rot=None, parent=None, emit=0.0):
     bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=center, vertices=verts)
     obj = bpy.context.active_object
     obj.name = name
@@ -151,7 +191,7 @@ def cylinder(name, center, r, h, key="prop", verts=32, rot=None, parent=None, em
     return obj
 
 
-def sphere(name, center, r, key="prop", parent=None):
+def sphere(name, center, r, key="porcelain", parent=None):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=center, segments=24, ring_count=12)
     obj = bpy.context.active_object
     obj.name = name
@@ -187,11 +227,11 @@ def set_parent(child, parent):
 def build_shell(root):
     w, d, h = (LAYOUT["room"][k] for k in ("w", "d", "h"))
     t = 0.1  # wall thickness
-    box("floor", (0, 0, -t / 2), (w, d, t), "shell", parent=root)
-    box("ceiling", (0, 0, h + t / 2), (w, d, t), "shell", parent=root)
-    box("wallBack", (0, -d / 2 - t / 2, h / 2), (w, t, h), "shell", parent=root)
-    box("wallLeft", (-w / 2 - t / 2, 0, h / 2), (t, d, h), "shell", parent=root)
-    box("wallRight", (w / 2 + t / 2, 0, h / 2), (t, d, h), "shell", parent=root)
+    box("floor", (0, 0, -t / 2), (w, d, t), "floor", parent=root)
+    box("ceiling", (0, 0, h + t / 2), (w, d, t), "ceiling", parent=root)
+    box("wallBack", (0, -d / 2 - t / 2, h / 2), (w, t, h), "wall", parent=root)
+    box("wallLeft", (-w / 2 - t / 2, 0, h / 2), (t, d, h), "wall", parent=root)
+    box("wallRight", (w / 2 + t / 2, 0, h / 2), (t, d, h), "wall", parent=root)
 
     # Front wall, split around the doorway so the guest has somewhere to enter.
     dw, dh = LAYOUT["door"]["w"], LAYOUT["door"]["h"]
@@ -199,15 +239,19 @@ def build_shell(root):
     for sign in (-1, 1):
         box(f"wallFront{'L' if sign < 0 else 'R'}",
             (sign * (dw / 2 + side / 2), d / 2 + t / 2, h / 2),
-            (side, t, h), "shell", parent=root)
+            (side, t, h), "wall", parent=root)
     box("wallFrontTop", (0, d / 2 + t / 2, dh + (h - dh) / 2),
-        (dw, t, h - dh), "shell", parent=root)
+        (dw, t, h - dh), "wall", parent=root)
 
 
 def build_counter(root):
     c = LAYOUT["counter"]
     x, y, z = c["pos"]
     box("counter", (x, y, z + c["h"] / 2), (c["w"], c["d"], c["h"]), "wood", parent=root)
+    # A marble slab on top. Counters in these places are always stone — it is what
+    # survives thirty years of boiling water.
+    box("counterTop", (x, y, z + c["h"] + 0.02),
+        (c["w"] * 1.02, c["d"] * 1.06, 0.04), "marble", parent=root)
 
     # Steamer stack. A basket is a squat cylinder; the lid is one more on top.
     s = LAYOUT["steamers"]
@@ -216,16 +260,16 @@ def build_counter(root):
     set_parent(stack, root)
     for i in range(s["count"]):
         cylinder(f"steamer{i}", (sx, sy, sz + s["h"] * (i + 0.5)),
-                 s["r"], s["h"] * 0.92, "prop", parent=stack)
+                 s["r"], s["h"] * 0.92, "bamboo", parent=stack)
     cylinder("steamerLid", (sx, sy, sz + s["h"] * s["count"] + 0.03),
-             s["r"] * 1.04, 0.06, "prop", parent=stack)
+             s["r"] * 1.04, 0.06, "bamboo", parent=stack)
 
     # Soup pot — Publications. Interactive, so it wears the hot colour.
     p = LAYOUT["soup"]
     px, py, pz = p["pos"]
-    cylinder("soupPot", (px, py, pz + p["h"] / 2), p["r"], p["h"], "metal", parent=root)
+    cylinder("soupPot", (px, py, pz + p["h"] / 2), p["r"], p["h"], "steel", parent=root)
     cylinder("soupPotLid", (px, py, pz + p["h"] + 0.02), p["r"] * 1.05, 0.04,
-             "hot", parent=root)
+             "brass", parent=root)
 
 
 def build_menu(root):
@@ -245,7 +289,7 @@ def build_menu(root):
 
     # The face is what actually takes the CanvasTexture at runtime.
     box("menuFace", (x + off.x, y + off.y, z),
-        (m["w"] * 0.94, 0.01, m["h"] * 0.9), "hot", rot=rot, parent=board)
+        (m["w"] * 0.94, 0.01, m["h"] * 0.9), "paper", rot=rot, parent=board)
     return board
 
 
@@ -257,20 +301,20 @@ def build_cart(root):
     cart = empty("cart", (x, y, z))
     set_parent(cart, root)
 
-    box("cartBody", (x, y, z + h * 0.55), (w, d, h * 0.5), "wood", parent=cart)
-    box("cartTop", (x, y, z + h + 0.02), (w * 1.05, d * 1.05, 0.04), "wood", parent=cart)
-    box("cartShelf", (x, y, z + 0.22), (w * 0.9, d * 0.9, 0.03), "wood", parent=cart)
+    box("cartBody", (x, y, z + h * 0.55), (w, d, h * 0.5), "woodLight", parent=cart)
+    box("cartTop", (x, y, z + h + 0.02), (w * 1.05, d * 1.05, 0.04), "steel", parent=cart)
+    box("cartShelf", (x, y, z + 0.22), (w * 0.9, d * 0.9, 0.03), "woodLight", parent=cart)
 
     for sx in (-1, 1):
         for sy in (-1, 1):
             cylinder(f"cartWheel{'L' if sx < 0 else 'R'}{'F' if sy > 0 else 'B'}",
                      (x + sx * w * 0.4, y + sy * d * 0.38, z + 0.07),
-                     0.07, 0.04, "metal", verts=16,
+                     0.07, 0.04, "steel", verts=16,
                      rot=(0, math.radians(90), 0), parent=cart)
 
     # Push handle — the thing you grab to page to the next cart.
     box("cartHandle", (x, y + d * 0.6, z + h * 0.9), (w * 0.9, 0.04, 0.04),
-        "metal", parent=cart)
+        "brass", parent=cart)
 
     # Baskets on the cart. Each one is a project slot; the count here is just how
     # many fit on a cart, NOT how many projects exist — the cart re-dresses itself.
@@ -281,9 +325,9 @@ def build_cart(root):
     slots = [(-0.35, 0.0), (0.0, 0.0), (0.35, 0.0)]
     for i, (ox, oy) in enumerate(slots):
         bx, by, bz = x + ox, y + oy, z + h + 0.04
-        cylinder(f"cartBasket{i}", (bx, by, bz + 0.05), 0.14, 0.10, "prop", parent=cart)
-        # Lid face: this is the quad the project's CanvasTexture lands on.
-        cylinder(f"cartBasketLid{i}", (bx, by, bz + 0.11), 0.145, 0.02, "hot", parent=cart)
+        cylinder(f"cartBasket{i}", (bx, by, bz + 0.05), 0.14, 0.10, "bamboo", parent=cart)
+        # The lid is the hotspot — Interactables tints it on hover.
+        cylinder(f"cartBasketLid{i}", (bx, by, bz + 0.11), 0.145, 0.02, "bamboo", parent=cart)
     return cart
 
 
@@ -293,16 +337,16 @@ def build_tables(root):
     for ti, t in enumerate(LAYOUT["tables"]):
         x, y, z = t["pos"]
         r, h = t["r"], t["h"]
-        cylinder(f"tableTop{ti}", (x, y, z + h), r, 0.05, "wood", parent=root)
-        cylinder(f"tableLeg{ti}", (x, y, z + h / 2), 0.08, h, "metal", parent=root)
-        cylinder(f"tableFoot{ti}", (x, y, z + 0.02), r * 0.42, 0.04, "metal", parent=root)
+        cylinder(f"tableTop{ti}", (x, y, z + h), r, 0.05, "marble", parent=root)
+        cylinder(f"tableLeg{ti}", (x, y, z + h / 2), 0.08, h, "brass", parent=root)
+        cylinder(f"tableFoot{ti}", (x, y, z + 0.02), r * 0.42, 0.04, "brass", parent=root)
 
         n = t["stools"]
         for i in range(n):
             a = math.radians(45 + i * (360 / n))
             sx, sy = x + math.cos(a) * (r + 0.42), y + math.sin(a) * (r + 0.42)
-            cylinder(f"stool{ti}_{i}", (sx, sy, 0.46), 0.17, 0.05, "wood", parent=root)
-            cylinder(f"stoolLeg{ti}_{i}", (sx, sy, 0.22), 0.05, 0.44, "metal",
+            cylinder(f"stool{ti}_{i}", (sx, sy, 0.46), 0.17, 0.05, "woodLight", parent=root)
+            cylinder(f"stoolLeg{ti}_{i}", (sx, sy, 0.22), 0.05, 0.44, "steel",
                      verts=12, parent=root)
 
         if t.get("teapot"):
@@ -317,8 +361,8 @@ def build_teapot(root, base):
     r = LAYOUT["teapot"]["r"]
     pot = empty("teapot", (px, py, pz))
     set_parent(pot, root)
-    sphere("teapotBody", (px, py, pz + r * 0.9), r, "hot", parent=pot)
-    cylinder("teapotSpout", (px + r * 1.1, py, pz + r * 1.0), 0.025, r * 0.9, "hot",
+    sphere("teapotBody", (px, py, pz + r * 0.9), r, "porcelain", parent=pot)
+    cylinder("teapotSpout", (px + r * 1.1, py, pz + r * 1.0), 0.025, r * 0.9, "porcelain",
              verts=12, rot=(0, math.radians(70), 0), parent=pot)
     bpy.ops.mesh.primitive_torus_add(
         location=(px - r * 1.05, py, pz + r * 1.0),
@@ -326,10 +370,10 @@ def build_teapot(root, base):
         rotation=(0, math.radians(90), 0))
     handle = bpy.context.active_object
     handle.name = "teapotHandle"
-    paint(handle, "hot")
+    paint(handle, "porcelain")
     set_parent(handle, pot)
     # Lid is a separate object on purpose — it has to animate open by itself.
-    cylinder("teapotLid", (px, py, pz + r * 1.75), r * 0.45, 0.03, "hot", parent=pot)
+    cylinder("teapotLid", (px, py, pz + r * 1.75), r * 0.45, 0.03, "porcelain", parent=pot)
     return pot
 
 
@@ -345,7 +389,7 @@ def build_shelves(root):
         for i in range(s["cups"]):
             cx = x - w / 2 + w * (i + 0.5) / s["cups"]
             cylinder(f"shelfCup{ri}_{i}", (cx, y, z + 0.08), 0.055, 0.11,
-                     "prop", verts=12, parent=root)
+                     "porcelain", verts=12, parent=root)
 
 
 def build_fan(root):
@@ -354,8 +398,8 @@ def build_fan(root):
     x, y, z = f["pos"]
     fan = empty("ceilingFan", (x, y, z))
     set_parent(fan, root)
-    cylinder("fanRod", (x, y, z + 0.16), 0.02, 0.30, "metal", verts=8, parent=fan)
-    cylinder("fanHub", (x, y, z), 0.09, 0.07, "metal", parent=fan)
+    cylinder("fanRod", (x, y, z + 0.16), 0.02, 0.30, "brass", verts=8, parent=fan)
+    cylinder("fanHub", (x, y, z), 0.09, 0.07, "brass", parent=fan)
     for i in range(4):
         a = i * math.pi / 2
         box(f"fanBlade{i}",
@@ -369,17 +413,17 @@ def build_rack(root):
     """Newspaper rack — the way out to the 2D site."""
     r = LAYOUT["rack"]
     x, y, z = r["pos"]
-    box("rackPost", (x, y, z + r["h"] / 2), (0.06, 0.06, r["h"]), "metal", parent=root)
+    box("rackPost", (x, y, z + r["h"] / 2), (0.06, 0.06, r["h"]), "brass", parent=root)
     for i in range(3):
         box(f"rackPaper{i}", (x, y, z + 0.55 + i * 0.28),
-            (r["w"], 0.34, 0.02), "hot",
+            (r["w"], 0.34, 0.02), "paper",
             rot=(math.radians(-12), 0, 0), parent=root)
 
 
 def build_mahjong(root):
     m = LAYOUT["mahjong"]
     x, y, z = m["pos"]
-    box("mahjongTop", (x, y, z + m["h"]), (m["w"], m["w"], 0.06), "hot", parent=root)
+    box("mahjongTop", (x, y, z + m["h"]), (m["w"], m["w"], 0.06), "felt", parent=root)
     for sx in (-1, 1):
         for sy in (-1, 1):
             box(f"mahjongLeg{sx}{sy}",
@@ -389,19 +433,35 @@ def build_mahjong(root):
 
 def build_neon(root):
     for n in LAYOUT["neon"]:
-        box(n["name"], n["pos"], (n["w"], 0.03, n["h"]), "neon",
-            rot=n.get("rot"), parent=root, emit=4.0)
+        sign = box(n["name"], n["pos"], (n["w"], 0.03, n["h"]), n["mat"],
+                   rot=n.get("rot"), parent=root, emit=n["emit"])
+        # A neon tube lights the wall it hangs on. Without this the signs read as
+        # glowing stickers — the giveaway that a scene has emission but no bounce.
+        rgb = PALETTE[n["mat"]][0]
+        bpy.ops.object.light_add(type="AREA", location=n["pos"])
+        glow = bpy.context.active_object
+        glow.name = n["name"] + "Glow"
+        glow.data.energy = n["emit"] * 2
+        glow.data.color = rgb
+        glow.data.size = n["w"]
+        glow.data.size_y = n["h"]
+        glow.data.shape = "RECTANGLE"
+        # Point it away from the wall, into the room.
+        inward = Vector((-n["pos"][0], -n["pos"][1], 0.0))
+        inward.normalize()
+        glow.rotation_euler = inward.to_track_quat("Z", "Y").to_euler()
+        set_parent(glow, root)
 
 
 def build_lamps(root):
     for i, (x, y, z) in enumerate(LAYOUT["lamps"]):
-        cylinder(f"lampCord{i}", (x, y, z + 0.30), 0.008, 0.6, "metal", verts=8, parent=root)
-        cylinder(f"lampShade{i}", (x, y, z), 0.20, 0.14, "prop", parent=root)
+        cylinder(f"lampCord{i}", (x, y, z + 0.30), 0.008, 0.6, "steel", verts=8, parent=root)
+        cylinder(f"lampShade{i}", (x, y, z), 0.20, 0.14, "brass", parent=root)
         # The bulb doubles as the room's practical light.
         bpy.ops.object.light_add(type="POINT", location=(x, y, z - 0.08))
         light = bpy.context.active_object
         light.name = f"lampBulb{i}"
-        light.data.energy = 120
+        light.data.energy = 32
         light.data.color = (1.0, 0.87, 0.72)
         light.data.shadow_soft_size = 0.15
         set_parent(light, root)
@@ -421,14 +481,21 @@ def build_scene():
     build_neon(root)
     build_lamps(root)
 
-    # Fill light so the greybox reads in renders; the shipped scene gets its
-    # light baked in, so this is a preview device, not final lighting.
-    bpy.ops.object.light_add(type="AREA", location=(0, 1.5, 3.0))
-    key = bpy.context.active_object
-    key.name = "fillLight"
-    key.data.energy = 200
-    key.data.size = 4.0
-    set_parent(key, root)
+    # Daylight through the front door — the only cool light in the room, and the
+    # reason the interior reads as warm at all. A scene lit entirely in amber just
+    # looks like a broken white balance.
+    dw, dh = LAYOUT["door"]["w"], LAYOUT["door"]["h"]
+    bpy.ops.object.light_add(
+        type="AREA", location=(0, LAYOUT["room"]["d"] / 2 - 0.05, dh / 2))
+    door = bpy.context.active_object
+    door.name = "doorLight"
+    door.data.energy = 90
+    door.data.color = (0.70, 0.81, 1.0)
+    door.data.shape = "RECTANGLE"
+    door.data.size = dw
+    door.data.size_y = dh
+    door.rotation_euler = (math.radians(90), 0, 0)
+    set_parent(door, root)
     return root
 
 
@@ -465,7 +532,10 @@ def render_views(names, samples=48, res=(960, 540)):
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = res
     scene.render.image_settings.file_format = "PNG"
-    scene.view_settings.view_transform = "Filmic"
+    # AgX, not Filmic. Filmic desaturates as it rolls off, so a bright neon tube
+    # goes white at the core and the sign loses the one thing it is for. AgX holds
+    # the hue into the highlight.
+    scene.view_settings.view_transform = "AgX"
 
     bpy.ops.object.camera_add(location=(0, 0, 0))
     cam = bpy.context.active_object

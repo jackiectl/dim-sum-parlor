@@ -80,7 +80,9 @@ const SIZE = { width: 1280, height: 720 };
         const w = window.Application.world;
         return {
             meshes: Object.keys(w.parlor.meshes).length,
-            hotspots: w.interactables.items.map((i) => i.label),
+            hotspots: w.interactables.items.map((i) =>
+                typeof i.label === 'function' ? i.label() : i.label
+            ),
             cartPages: w.content.pages.length,
             cartCards: w.content.pages.flat().map((c) => c.title),
             renderer: window.Application.renderer.instance.getContext()

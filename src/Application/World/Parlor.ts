@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment';
 import Application from '../Application';
 import Resources from '../Utils/Resources';
 
@@ -32,7 +33,38 @@ export default class Parlor {
         this.meshes = {};
 
         this.setModel();
+        this.setEnvironment();
         this.setLights();
+    }
+
+    /**
+     * Something for the metal to reflect.
+     *
+     * A metallic material has no diffuse colour — all it can show you is its
+     * surroundings. With no environment map there is nothing to reflect, so every
+     * metal renders BLACK: the brass lampshades came out as black discs and the
+     * soup pot as a black tin, while Cycles showed them gold because a path tracer
+     * has the actual room to bounce off. This is the single most common way a
+     * model that looked right in Blender arrives broken in the browser.
+     *
+     * Dimmed hard — RoomEnvironment is a bright white studio, and at full strength
+     * it floods the parlor with exactly the flat fill light the palette was
+     * rebuilt to get rid of. It is here to feed the reflections, not to light the
+     * room. All of this goes away once the scene is baked.
+     */
+    setEnvironment() {
+        const pmrem = new THREE.PMREMGenerator(this.application.renderer.instance);
+        const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        this.scene.environment = env;
+
+        this.model.traverse((child) => {
+            if (child instanceof THREE.Mesh) {
+                const mat = child.material as THREE.MeshStandardMaterial;
+                if (mat && 'envMapIntensity' in mat) mat.envMapIntensity = 0.25;
+            }
+        });
+
+        pmrem.dispose();
     }
 
     setModel() {
@@ -52,28 +84,49 @@ export default class Parlor {
     }
 
     /**
-     * Scaffolding light. The parlor should feel warm and a bit dim — a tea house
-     * at 3pm, not an operating theatre — so the lamps are amber and the ambient
-     * is kept low enough that the neon actually reads as neon.
+     * Scaffolding light, matched to the Blender lighting the palette was judged
+     * against — same lamp positions, same colours, same near-black ambient.
+     *
+     * The ambient is deliberately almost nothing. A generous ambient term is what
+     * made the first pass look like a showroom: it fills the shadows, and with no
+     * darks left the neon has nothing to burn against. Every useful photon in here
+     * comes from a lamp, a sign, or the open door.
+     *
+     * This is temporary. Once the scene is baked these all go away and the room
+     * becomes one MeshBasicMaterial + a lightmap, the way upstream works.
      */
     setLights() {
-        this.scene.add(new THREE.AmbientLight(0xffe9d2, 0.55));
+        this.scene.add(new THREE.AmbientLight(0xffe9d2, 0.14));
 
+        // Blender (x, y, z) -> three (x, z, -y). Same three hanging lamps.
         const lamps: [number, number, number][] = [
             [-1950, 2700, -400],
             [600, 2700, 100],
             [2150, 2700, 1400],
         ];
         for (const [x, y, z] of lamps) {
-            const bulb = new THREE.PointLight(0xffd9a8, 0.9, 6000, 2);
+            const bulb = new THREE.PointLight(0xffd0a0, 0.55, 7000, 2);
             bulb.position.set(x, y, z);
             this.scene.add(bulb);
         }
 
-        // A cool bounce from the doorway, so the room is not lit from one side only.
-        const door = new THREE.PointLight(0xbfd8ff, 0.35, 8000, 2);
-        door.position.set(0, 2000, -2600);
+        // Daylight through the front door (-Z). The only cool light in the room,
+        // and what stops the amber interior reading as a broken white balance.
+        const door = new THREE.PointLight(0xb0cfff, 0.45, 9000, 2);
+        door.position.set(0, 1100, -2700);
         this.scene.add(door);
+
+        // The neon lights the wall it hangs on. Without this the signs are glowing
+        // stickers — the giveaway that a scene has emission but no bounce.
+        const neon: [number, number, number, number][] = [
+            [0, 2740, 2730, 0xff479a],   // 點心, back wall
+            [3260, 2200, -1000, 0x4dffc7], // 飲茶, side wall
+        ];
+        for (const [x, y, z, colour] of neon) {
+            const glow = new THREE.PointLight(colour, 0.5, 4500, 2);
+            glow.position.set(x, y, z);
+            this.scene.add(glow);
+        }
     }
 
     /** Find a mesh by the name it carries in the glb. */

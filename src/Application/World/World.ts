@@ -62,12 +62,21 @@ export default class World {
 
         // The cart — projects. The whole cart answers, but only the basket lids
         // light up, because the lids are what carry the project names.
+        // First click brings the cart to you. Once you are already at it, a click
+        // sends it away and rolls the next one up — which is how a parlor works,
+        // and means paging needs no separate button to discover.
         const cart = p.model.getObjectByName('cart');
         if (cart) {
             i.register({
                 objects: [cart],
-                label: 'Projects · 點心推車',
-                onClick: () => this.camera.transition(CameraKey.CART, 1200),
+                label: () => this.content.cartLabel(),
+                onClick: () => {
+                    if (this.camera.currentKeyframe === CameraKey.CART) {
+                        this.content.nextCart();
+                    } else {
+                        this.camera.transition(CameraKey.CART, 1200);
+                    }
+                },
                 highlight: p.getAll('cartBasketLid'),
             });
         }

@@ -75,7 +75,7 @@ export class AmbienceAudio extends AudioSource {
         super(manager);
         UIEventBus.on('loadingScreenDone', () => {
             this.poolKey = this.manager.playAudio('music', {
-                volume: 0.2,
+                volume: 0.3,
                 loop: true,
                 randDetuneScale: 0,
                 filter: {
@@ -83,8 +83,12 @@ export class AmbienceAudio extends AudioSource {
                     frequency: 8000,
                 },
             });
+            // The boot chime landed 7 dB over the loop, and 17 dB over it once you
+            // leaned into the monitor — loud, then gone. Both now meet at the
+            // midpoint of where they were (-32 dBFS as heard); the gains are solved
+            // from the files' own rms, not guessed.
             this.manager.playAudio('startup', {
-                volume: 0.4,
+                volume: 0.27,
                 randDetuneScale: 0,
             });
         });
@@ -123,15 +127,17 @@ export class AmbienceAudio extends AudioSource {
         // more attention, so it sits lower and the near-monitor cutoff stays above
         // the mud.
         const freq = this.mapValues(distance, 1200, 10000, 1400, 15000);
-        const volume = this.mapValues(distance, 1200, 10000, 0.08, 0.2);
+        const volume = this.mapValues(distance, 1200, 10000, 0.2, 0.3);
 
         this.manager.setAudioFilterFrequency(
             this.poolKey,
             Math.min(Math.max(freq, 1200), 16000)
         );
+        // Still ducks when you lean in, but shallower — enough to get out of the
+        // way of reading, not so much that the room goes silent.
         this.manager.setAudioVolume(
             this.poolKey,
-            Math.min(Math.max(volume, 0.06), 0.2)
+            Math.min(Math.max(volume, 0.18), 0.3)
         );
     }
 }
