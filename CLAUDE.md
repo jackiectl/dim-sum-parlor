@@ -97,9 +97,20 @@ vercel.json           outputDirectory = public/
   `ffi.d.ts`. 已在 `src/tsconfig.json` 修: `"types": []` 踢掉 ambient node 类型,
   并显式 `"lib": ["ES2020","DOM","DOM.Iterable"]` (否则 `Object.entries` 报错, 之前是
   `@types/node` 顺手补的).
-- **3D 场景在登录节点上截不了图** —— 无 X server / GPU, headless Firefox 拿不到 WebGL, 截出来纯黑.
-  DSP-OS 是纯 DOM, **可以**截 (`firefox --headless --screenshot`).
-  ⚠ 截图和 `.content` 的 0.18s 淡入动画有**竞态**, 偶尔截出空白内容区 —— 不是 bug, 重截一次即可.
+- 🔴 **"3D 场景在登录节点上截不了图" 这条已被推翻 (2026-07-22).** 旧结论只对 **Firefox** 成立:
+  `firefox --headless` 在无 X server / 无 GPU 的登录节点上拿不到 WebGL, 截出来纯黑.
+  **Playwright 的 Chromium 可以** —— 它带 SwiftShader 软件渲染, 不需要 GPU. 实测完整渲染出
+  3D 房间和 CRT, 控制台 0 error (只有 "GPU stall due to ReadPixels" 性能警告, 无害).
+  → `docs/screenshot-*.jpg` 就是这么截的. 步骤:
+  1. `npm run build` 已有产物时直接 `cd public && python3 -m http.server <port>` (不用起 dev server)
+  2. Playwright: navigate → 点 `START` → 等 ~12s 让开场镜头走完 → 截图
+  3. **有两道门**: 先 `START` 按钮, 再 "Click anywhere to begin". 第二道点不动 ——
+     `#css` 那层 CSS3D 会 intercept pointer events, 要用 `browser_evaluate` 往
+     `#webgl canvas` 直接 dispatch `pointerdown/mousedown/pointerup/mouseup/click`.
+  4. 存图用 **JPEG 不要用调色板 PNG**: 场景是大面积平滑灰度渐变, 量化成 192 色会满屏颗粒.
+     1200px 宽 / quality 90 → ~120 KB, 肉眼无损.
+  ⚠ DSP-OS 是纯 DOM, Firefox 也能截; 但截图和 `.content` 的 0.18s 淡入有**竞态**, 偶尔
+  截出空白内容区 —— 不是 bug, 重截一次即可. (同理: 上游 stats 卡有 0.8s 淡入, 截图会全白.)
 - 看图要 PIL: venv 在 `pw-cache/venv-img/`. 中文字体: `/usr/share/fonts/google-droid/DroidSansFallback.ttf`.
 
 ---

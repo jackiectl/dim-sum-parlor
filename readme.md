@@ -6,6 +6,13 @@ The 3D portfolio of **Tianlang (Jackie) Chen** — Data Science @ University of 
 > `dim` = dimension, `sum` = reduce. Dim Sum = 點心 = summing along a dimension.
 > A stack of steamer baskets, reduced over the last axis, is one person.
 
+![The room](docs/screenshot-room.jpg)
+
+Click anywhere and the camera moves to the desk. The CRT is a real page — **DSP-OS**, running
+in an iframe mapped onto the screen geometry — so the monitor is browsable, not a texture:
+
+![DSP-OS on the CRT](docs/screenshot-crt.jpg)
+
 ## Credit
 
 The 3D scene, the camera work and the CSS3D-on-a-CRT trick come from
